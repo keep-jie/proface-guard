@@ -46,6 +46,11 @@ class Address:
         suffix = "" if self.bit is None else f".{self.bit:X}"
         return f"[{self.node}]{self.area}{self.value:0{digits}{fmt}}{suffix}"
 
+    def on_node(self, name):
+        """Match device identities without guessing a spelling for the native parser."""
+        require(self.node.casefold() == name.casefold(), "禁止跨 PLC 转移 / node change")
+        return self if name == self.node else replace(self, node=name)
+
     def cells(self):
         # Bit masks allow D20.1, D20.2 to coexist, but a word at D20 overlaps both.
         mask = (1 << self.bit) if self.bit is not None else 0xFFFF

@@ -185,7 +185,7 @@ def compose(path, folder=None, approval=None):
     require(folder and approval == plan["approval"], "Provide a new folder and the preview approval")
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
-    result = dict(plan, status="failed")
+    result = dict(plan, status="failed", verification_kind="native_composition", native_verified=False)
     with tempfile.TemporaryDirectory(prefix="guard-") as temp:
         try:
             created = _call("compose", folder=temp, **spec)
@@ -197,7 +197,7 @@ def compose(path, folder=None, approval=None):
             result["native_check"] = data["check"]
             require(sha(staged) == checksum, "Staged file changed")
             output(folder / "verified.prx", staged.read_bytes())
-            result.update(status="verified", output_sha256=checksum)
+            result.update(status="verified", output_sha256=checksum, native_verified=True)
             return result
         except Exception as exc:
             result["error"] = str(exc)

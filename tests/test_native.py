@@ -6,6 +6,8 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+from openpyxl import load_workbook
+
 from proface_guard.address import parse, PROFILES
 from proface_guard.compose import compose
 from proface_guard.files import json_bytes, json_input, sha
@@ -63,6 +65,9 @@ class Native(unittest.TestCase):
         self.assertEqual(result["mismatches"], 0)
         self.assertEqual(sha(self.project), self.source)
         self.assertEqual(sha(dest / "verified.prx"), result["output_sha256"])
+        self.assertEqual(result["verification_kind"], "native_readback")
+        self.assertTrue(result["native_verified"])
+        self.assertIn("工程已回读 / Verified", (dest / "report.html").read_text(encoding="utf8"))
         self.assertTrue((dest / "report.html").exists())
         self.assertTrue(all(r["verified"] for r in result["rows"]))
         self.assertEqual(result["native_check"]["warning_count"], 0)
@@ -78,6 +83,59 @@ class Native(unittest.TestCase):
         edited = self.root / "omitted.xlsx"
         write_book(edited, self.rows[1:], self.source)
         self.assertEqual(preview(edited, self.root / "rejected", self.project)["status"], "blocked")
+
+    def test_mixed_case_target_and_legacy_preview(self):
+        # Fill G in the exported workbook. Keep every other cell intact.
+        edited, legacy = self.root / "mixed.xlsx", self.root / "legacy.xlsx"
+        book = load_workbook(self.table)
+        try:
+            for n, row in enumerate(self.rows, 2):
+                if row.key == "B1/SL_0001/word_address":
+                    book["Changes"][f"G{n}"] = "[plc1]D212"
+                elif row.key == "B1/SL_0000/word_address":
+                    book["Changes"][f"G{n}"] = row.old.replace("PLC1", "Plc1")
+            book.save(edited)
+            book["Source"].delete_rows(2, 3)
+            book.save(legacy)
+        finally:
+            book.close()
+        old = preview(legacy, self.root / "legacy-review", self.project)
+        self.assertEqual((old["inventory_integrity"], old["changes"]), ("unknown", 1))
+        table = preview(edited, self.root / "mixed-table")
+        target = self.root / "mixed-applied"
+        with self.assertRaisesRegex(ValueError, "stale"):
+            apply(self.project, edited, target, table["approval"])
+        self.assertFalse(target.exists())
+        result = preview(edited, self.root / "mixed-preview", self.project)
+        self.assertEqual(result["verification_kind"], "native_preview")
+        self.assertEqual(result["inventory_integrity"], "matched")
+        self.assertFalse(result["native_verified"])
+        self.assertEqual((result["changes"], result["kept"], result["excluded"]), (1, 23, []))
+        html = (self.root / "mixed-preview/report.html").read_text(encoding="utf8")
+        self.assertNotIn("Verified", html)
+        self.assertIn("[PLC1]D00000212", html)
+        applied = apply(self.project, edited, target, result["approval"])
+        self.assertTrue(applied["native_verified"])
+        row = next(r for r in applied["rows"] if r["state"] == "edit")
+        self.assertEqual((row["new"], row["actual"]), ("[plc1]D212", "[PLC1]D00000212"))
+        self.assertEqual(sha(self.project), self.source)
+
+    def test_damaged_inventory_and_missing_legacy_row(self):
+        damaged, legacy = self.root / "damaged.xlsx", self.root / "short-legacy.xlsx"
+        book = load_workbook(self.table)
+        try:
+            book["Changes"].delete_rows(2)
+            book.save(damaged)
+            book["Source"].delete_rows(2, 3)
+            book.save(legacy)
+        finally:
+            book.close()
+        for index, path in enumerate((damaged, legacy)):
+            result = preview(path, self.root / f"short-preview-{index}", self.project)
+            self.assertEqual(result["status"], "blocked")
+            self.assertTrue(any("missing" in err for err in result["errors"]))
+            self.assertEqual(result["inventory_integrity"], ("mismatch", "unknown")[index])
+            self.assertFalse(result["native_verified"])
 
     def test_chinese_labels_and_reflow(self):
         spec = json_input(STARTER)

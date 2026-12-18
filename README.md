@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-087D72)](LICENSE)
-[English](README.en.md) · [下载 v0.1.0](https://github.com/keep-jie/proface-guard/releases/tag/v0.1.0) · [47 秒双语演示](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
+[English](README.en.md) · [下载 v0.1.1](https://github.com/keep-jie/proface-guard/releases/tag/v0.1.1) · [v0.1.0 流程演示 · 47 秒](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
 
 **用 Excel 批量改 Pro-face 触摸屏地址和文字，先看差异，再把新工程重开核对。** 可用命令行，也可以接入支持 MCP 的本地助手。
 
@@ -10,9 +10,15 @@
 
 ![虚构点表演示，双字重叠和 FX 的 X8 输入被拦截](docs/demo.png)
 
+## v0.1.1 改了什么
+
+- **检查删行和旧值改动。** 新导出的表会核对记录数与 A–F 列。可以整行排序并在 G 列填新值。旧版表格仍能读取，无清单时会提示“完整性未知”。
+- **按工程设备名解析地址。** 例如把 G 列的 `[plc1]D212` 匹配到唯一的 `PLC1`，再由工程驱动验证。真正换 PLC 仍会拦截。
+- **区分表格比对与工程回读。** “表格相符”只说明对照表所列值一致。自动化调用还要核对 `verification_kind` 和 `native_verified`。[查看结果字段和兼容说明](docs/reference.md#review-results)
+
 ## 两分钟试用
 
-需要 Python 3.11–3.13。把源码解压到可写目录，首次安装会下载三个固定哈希的 Python 依赖。Windows 可双击 `install.cmd`，也可以在仓库根目录用 PowerShell 运行以下命令。
+需要 Python 3.11 或更高版本，已测试 3.11–3.13。把源码解压到可写目录，默认首次安装会下载三个固定哈希的 Python 依赖。Windows 可双击 `install.cmd`，也可以在仓库根目录用 PowerShell 运行以下命令。
 
 ~~~powershell
 .\install.cmd
@@ -27,7 +33,7 @@ Start-Process .\review\blocked\report.html
 .\guard.cmd preview .\review\conflicts.xlsx review-fixed
 ~~~
 
-预期结果是 7 行中 6 项修改、1 项保留、0 项拦截。演示中的 `sample-readback.xlsx` 是合成对照值。表格比较无法验证 PRX 文件。
+预期结果是 7 行中 6 项修改、1 项保留、0 项拦截。再复制一份修改后的表，删除第 7 行的保留项，使用新的输出目录重新预览。应显示“清单原有 7 行，现有 6 行”并拦截整批。演示中的 `sample-readback.xlsx` 是合成对照值。表格比较无法验证 PRX 文件。
 
 macOS / Linux 可用 `python3 -I install.py` 安装表格和 MCP 功能，再运行 `.venv/bin/python -I guard.py demo review --zh`。离线安装与 Windows 的原生依赖见[安装说明](docs/setup.md)。
 
@@ -71,7 +77,7 @@ Start-Process .\checked-01\report.html
 | 新建样页 | [GP-4601T 蓝图](examples/starter.json)支持写常数、16 位加减、位灯、字灯、反馈灯、独立边框色和数值显示。检查动作、常数、基准地址、颜色和尺寸。|
 | 验收 | 离线 HTML / JSON 明细，包含旧值、拟改值、回读、异常和排除项。原生错误或警告均阻止交付。|
 
-**边界**　Excel 导入使用标准模板。任意客户表或截图须先明确映射。复杂组合、脚本、共用文本表、间接地址、未支持的驱动和多态控件不能按普通槽位自动处理。冲突检查仅覆盖成功列入清单的字段。`verified` 表示这部分回读通过，不代表现场投用验收。
+**边界**　Excel 导入使用标准模板。任意客户表或截图须先明确映射。复杂组合、脚本、共用文本表、间接地址、未支持的驱动和多态控件不能按普通槽位自动处理。冲突检查仅覆盖成功列入清单的字段。只有工程回读结果中的 `native_verified=true` 表示已完成原生核验。实际投用还需另行验收。
 
 ## 接入助手与参与维护
 

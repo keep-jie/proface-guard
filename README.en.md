@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-087D72)](LICENSE)
-[简体中文](README.md) · [Download v0.1.0](https://github.com/keep-jie/proface-guard/releases/tag/v0.1.0) · [Watch the 47-second walkthrough](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
+[简体中文](README.md) · [Download v0.1.1](https://github.com/keep-jie/proface-guard/releases/tag/v0.1.1) · [v0.1.0 walkthrough · 47 seconds](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
 
 **Review Excel edits to Pro-face HMI addresses and labels, then reopen a new GP-Pro EX project to check the result.** Use the CLI directly or connect a local MCP client.
 
@@ -10,9 +10,15 @@ A 32-bit counter moved to D220 also occupies D221. A 16-bit preset moved to D221
 
 ![Synthetic point list with a double-word conflict and invalid FX input](docs/demo.png)
 
+## What's new in v0.1.1
+
+- **Detect missing records and changed old values.** New workbooks check the row count and A–F values. Sort entire rows and edit G. Older workbooks remain readable with an explicit warning when completeness is unknown.
+- **Resolve device names against the project.** For example, an entry of `[plc1]D212` in G can resolve to a unique `PLC1` channel for native parsing. Moving to another PLC still blocks the plan.
+- **Distinguish a table match from native read-back.** Integrations should check `verification_kind` and `native_verified`. [Report fields and compatibility](docs/reference.md#review-results)
+
 ## Try it with synthetic data
 
-Use Python 3.11–3.13 in a writable checkout. The installer creates a virtual environment and installs three hash-pinned Python dependencies. On Windows, double-click `install.cmd` or run these commands in PowerShell.
+Use Python 3.11 or newer in a writable checkout. Versions 3.11–3.13 are tested. The installer creates a virtual environment and installs three hash-pinned Python dependencies. On Windows, double-click `install.cmd` or run these commands in PowerShell.
 
 ~~~powershell
 .\install.cmd
@@ -21,7 +27,7 @@ Use Python 3.11–3.13 in a writable checkout. The installer creates a virtual e
 Start-Process .\review\blocked\report.html
 ~~~
 
-Use a new output directory each time. Open `review/conflicts.xlsx`, change G3 to `[PLC1]D230` and G6 to `[PLC2]X10`, save and close the workbook. Run `.\guard.cmd preview review\conflicts.xlsx review-fixed`. Expect six edits, one kept field and no blocked rows. The tutorial uses a synthetic comparison workbook. A spreadsheet comparison alone cannot verify a PRX.
+Use a new output directory each time. Open `review/conflicts.xlsx`, change G3 to `[PLC1]D230` and G6 to `[PLC2]X10`, save and close the workbook. Run `.\guard.cmd preview review\conflicts.xlsx review-fixed`. Expect six edits, one kept field and no blocked rows. On a copy of the corrected workbook, delete the retained field in row 7, then preview into a fresh directory. The batch should be blocked with a seven-versus-six record count. The tutorial uses a synthetic comparison workbook. A spreadsheet comparison alone cannot verify a PRX.
 
 On Linux and macOS, run `python3 -I install.py` followed by `.venv/bin/python -I guard.py demo review`. The spreadsheet workflow and stdio server are portable.
 

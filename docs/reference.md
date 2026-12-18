@@ -43,6 +43,30 @@ Use `[device]address` throughout. The Mitsubishi word-bit suffix is one hexadeci
 
 A plain workbook may have only `Changes` for spreadsheet-only planning. A source-bound operation requires the `Source` sheet with `project_sha256` and the exact source fingerprint. Use the exact eight headers in English or Chinese. No formulas, merged cells, empty intervening rows, hidden rows or columns, external links, macros or additional objects. At most 50,000 records, 2,048 characters per text value, 16 MiB compressed and 48 MiB expanded. Close filtered views and save as plain XLSX before import.
 
+## Review results
+
+从 v0.1.1 起，`Source` 保留工程哈希并增加清单版本、记录数和 A–F 摘要。始终用整行排序，只填写 G 列。删除、增加或替换字段会拦截整批。两表比对分别检查各自的清单。旧表无清单时，表内比对可能漏掉删行，请优先带原工程预览。原生操作仍要求工程指纹和项目内完整字段核对。修改、删除元数据或自行重算摘要会破坏检查依据。
+
+The v1 inventory stores `inventory_version`, `inventory_count` and `inventory_sha256` after `project_sha256` on the visible Source sheet. It hashes the project fingerprint and sorted tuples of screen, part, field, driver, integer width and literal old value. G and H are excluded. Sort whole rows only. Reordering G alone can assign edits to the wrong fields. This is an accidental-edit check. Anyone with file access could regenerate or remove it. A workbook has no independent proof of origin.
+
+| Result | Meaning |
+| --- | --- |
+| `inventory_integrity=matched` | A–F match their export record. This alone cannot verify project coverage. |
+| `inventory_integrity=mismatch` | Changed record count or digest. Stop, restore the original export and re-enter the intended changes in G. |
+| `inventory_integrity=unknown` | No inventory, including v0.1.0 or a removed Source sheet. Re-export or bind a legacy workbook with a valid project fingerprint to the original PRX. |
+| `verification_kind=spreadsheet_preview` | Current rows only. The table digest cannot authorize a native write. |
+| `verification_kind=spreadsheet_comparison` | Two workbooks compared by slot. Check `input_integrity.planned` and `input_integrity.observed`. A match retains `status=verified` for compatibility and always has `native_verified=false`. |
+| `verification_kind=native_preview` | Checked against the source project. Review the status, exclusions and changes before using the new digest. |
+| `native_readback` or `native_composition` | For successful native output require `native_verified=true`, `status=verified`, successful diagnostics and a new output file. |
+
+自动化调用应同时读取 `status`、`verification_kind`、`native_verified` 和 `inventory_integrity`。即使 `blocked` 行数是 0，整表错误仍会让 `status` 变成 `blocked`。缺少新字段的旧报告不能据此认定已重开工程。
+
+Known mismatches block the batch even when zero individual rows are marked. Invalid structures such as duplicate slots, broken metadata or forbidden workbook objects can fail before a report is created. The native preview separately checks the project even when the workbook inventory matches. Legacy exports still require the original project hash for native operations. v0.1.0 cannot read the new multi-row Source format. Re-run preview when upgrading.
+
+设备名比较允许大小写差异，工程绑定时使用唯一通道的原名。比如 `[plc1]D212` 在工程中可解析为 `[PLC1]D00000212`。大小写变化本身不会修改地址。文字和部件 ID 仍区分大小写。
+
+For table-only checks the first old spelling of each device is used for display. Bound edits use the unique project device name, validate the target through the native driver and compare decoded part properties after saving. Different devices, conflicting drivers and ambiguous project names are rejected. A case-only edit cannot change a read-only interlock. Blueprint creation still requires the explicit starter channel `PLC1`.
+
 ## Verification contract
 
 1. The inventory derives a driver ID from each non-internal channel. Unknown drivers, missing records, stale old values and duplicate identities prevent application. Read the list of excluded controls before interpreting the coverage.

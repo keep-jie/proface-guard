@@ -1,0 +1,283 @@
+"""Regression tests for workbook completeness, device names and evidence scope."""
+from contextlib import redirect_stdout
+from dataclasses import replace
+from io import StringIO
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from zipfile import ZipFile
+
+from openpyxl import load_workbook
+
+from proface_guard.cli import main
+from proface_guard.files import sha
+from proface_guard.mcp import Server
+from proface_guard.native import inventory
+from proface_guard.plan import Row, audit, fixture_readback, plan
+from proface_guard.report import html_report
+from proface_guard.sheet import PRINT_REL, PRINT_TYPE, read_book, write_book
+from proface_guard.workflow import demo, preview, verify
+from tests.test_guard import simulated
+
+A = Row("B1", "A", "word_address", "MIT_SLMP", 16, "[PLC1]D100", "[PLC1]D300")
+B = replace(A, part="B", old=A.new, new="")
+C = replace(B, old="[PLC1]D350")
+
+
+def change(path, action):
+    book = load_workbook(path)
+    try:
+        action(book)
+        book.save(path)
+    finally:
+        book.close()
+
+
+class SpreadsheetReview(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.book = self.root / "map.xlsx"
+        self.actual = self.root / "observed.xlsx"
+        write_book(self.book, [A, C], "a" * 64, chinese=True)
+        write_book(self.actual, fixture_readback([A, C]), "b" * 64)
+        self.server = Server(self.root)
+        self.server.request({"jsonrpc": "2.0", "id": 1, "method": "initialize"})
+
+    def call(self, name, **args):
+        request = dict(jsonrpc="2.0", id=2, method="tools/call",
+                       params=dict(name="guard_" + name, arguments=args))
+        return self.server.request(request)["result"]
+
+    def test_retained_collision_and_deleted_owner(self):
+        path = self.root / "collision.xlsx"
+        write_book(path, [A, B])
+        self.assertEqual(preview(path, self.root / "full")["blocked"], 2)
+        change(path, lambda b: b["Changes"].delete_rows(3))
+        dest = self.root / "missing"
+        stdout = StringIO()
+        with redirect_stdout(stdout):
+            rc = main(["preview", str(path), str(dest)])
+        self.assertEqual(rc, 1)
+        summary = json.loads(stdout.getvalue())
+        self.assertEqual(summary["status"], "blocked")
+        self.assertEqual(summary["inventory_integrity"], "mismatch")
+        self.assertTrue(summary["errors_count"])
+        self.assertNotIn("approval", summary)
+        html = (dest / "report.html").read_text(encoding="utf8")
+        self.assertIn("清单", html)
+        self.assertIn("整批拦截，未写入工程", html)
+        self.assertNotIn('<tr class="edit">', html)
+        res = self.call("preview", workbook=path.name, folder="mcp")
+        self.assertTrue(res["isError"])
+        self.assertEqual(res["structuredContent"]["status"], "blocked")
+
+    def test_a_to_f_and_same_count_replacement(self):
+        values = ["W2", "X", "base_address", "MIT_QETH", 32, "[PLC1]D390"]
+        for column, value in zip("ABCDEF", values):
+            with self.subTest(column=column):
+                path = self.root / (column + ".xlsx")
+                write_book(path, [A, C], chinese=False)
+                change(path, lambda b: b["Changes"].__setitem__(column + "3", value))
+                result = preview(path, self.root / column)
+                self.assertEqual(result["inventory_integrity"], "mismatch")
+                self.assertEqual(result["status"], "blocked")
+                with self.assertRaises(ValueError):
+                    read_book(path)
+
+    def test_addition_and_duplicate(self):
+        change(self.book, lambda b: b["Changes"].append(
+            ["W1", "Extra", "label_1", "", 0, "Click", "Press", ""]))
+        self.assertEqual(preview(self.book, self.root / "more")["status"], "blocked")
+        change(self.actual, lambda b: b["Changes"].__setitem__("B3", "A"))
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            preview(self.actual, self.root / "duplicate")
+
+    def test_edit_new_values_and_reorder_whole_rows(self):
+        def reorder(book):
+            sheet = book["Changes"]
+            for left, right in zip(sheet[2], sheet[3]):
+                left.value, right.value = right.value, left.value
+            sheet["G3"] = "[plc1]D400"
+        change(self.book, reorder)
+        result = preview(self.book, self.root / "sorted")
+        self.assertEqual((result["status"], result["inventory_integrity"]), ("preview", "matched"))
+        self.assertEqual(result["rows"][1]["new"], "[plc1]D400")
+        self.assertEqual(result["rows"][1]["normalized"], "[PLC1]D00000400")
+        self.assertFalse(result["native_verified"])
+
+    def test_ordinary_empty_xlsx_folders_survive_resave(self):
+        with ZipFile(self.book, "a") as archive:
+            for name in ("_rels/", "docProps/", "xl/", "xl/_rels/", "xl/tables/", "xl/theme/",
+                         "xl/worksheets/", "xl/worksheets/_rels/"):
+                archive.writestr(name, b"")
+        self.assertEqual(read_book(self.book)[0], [A, C])
+        with ZipFile(self.book, "a") as archive:
+            archive.writestr("xl/embeddings/", b"")
+        with self.assertRaisesRegex(ValueError, "directory"):
+            read_book(self.book)
+        with ZipFile(self.actual, "a") as archive:
+            archive.writestr("xl/", b"not an empty directory")
+        with self.assertRaisesRegex(ValueError, "directory"):
+            read_book(self.actual)
+
+    def test_only_declared_worksheet_print_metadata_is_ignored(self):
+        part = "xl/printerSettings/printerSettings1.bin"
+        rels = "xl/worksheets/_rels/sheet1.xml.rels"
+
+        def resave(filename, relationship=PRINT_REL, mime=PRINT_TYPE):
+            target = self.root / filename
+            with ZipFile(self.book) as source, ZipFile(target, "w") as dest:
+                for name in source.namelist():
+                    payload = source.read(name)
+                    if name == "[Content_Types].xml":
+                        declaration = f'<Default Extension="bin" ContentType="{mime}"/>'
+                        payload = payload.replace(b"</Types>", declaration.encode() + b"</Types>")
+                    elif name == rels and relationship:
+                        link = (f'<Relationship Id="print" Type="{relationship}" '
+                                'Target="../printerSettings/printerSettings1.bin"/>')
+                        payload = payload.replace(b"</Relationships>", link.encode() + b"</Relationships>")
+                    dest.writestr(name, payload)
+                dest.writestr(part, b"opaque test print setup")
+            return target
+
+        self.assertEqual(read_book(resave("print.xlsx"))[0], [A, C])
+        with self.assertRaisesRegex(ValueError, "printer settings"):
+            read_book(resave("unlinked.xlsx", relationship=""))
+        with self.assertRaisesRegex(ValueError, "printer settings"):
+            read_book(resave("wrong-type.xlsx", mime="application/octet-stream"))
+        with self.assertRaisesRegex(ValueError, "relationship"):
+            read_book(resave("wrong-link.xlsx", relationship="other"))
+
+    def test_metadata_not_trusted_when_damaged(self):
+        change(self.book, lambda b: b["Source"].delete_rows(3))
+        with self.assertRaisesRegex(ValueError, "Source"):
+            read_book(self.book)
+        change(self.actual, lambda b: b["Source"].__setitem__("B1", "c" * 64))
+        report = preview(self.actual, self.root / "changed-origin")
+        self.assertEqual(report["inventory_integrity"], "mismatch")
+        self.assertEqual(report["status"], "blocked")
+
+    def test_legacy_and_missing_source_are_explicit(self):
+        change(self.book, lambda b: b["Source"].delete_rows(2, 10))
+        change(self.actual, lambda b: b.remove(b["Source"]))
+        self.assertEqual(read_book(self.book), ([A, C], "a" * 64))
+        self.assertEqual(read_book(self.actual)[1], "")
+        for i, path in enumerate((self.book, self.actual)):
+            result = preview(path, self.root / str(i))
+            self.assertEqual(result["inventory_integrity"], "unknown")
+            self.assertIn("删行", result["scope"])
+            self.assertFalse(result["native_verified"])
+        dest = self.root / "legacy"
+        result = verify(self.book, self.actual, dest)
+        self.assertEqual((result["status"], result["inventory_integrity"]), ("verified", "unknown"))
+        page = (dest / "report.html").read_text(encoding="utf8")
+        self.assertIn("完整性未知", page)
+        self.assertNotIn("Verified", page)
+
+    def test_verify_detects_same_omission_on_both_sides(self):
+        for file in (self.book, self.actual):
+            change(file, lambda b: b["Changes"].delete_rows(3))
+        report = verify(self.book, self.actual, self.root / "omitted")
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["inventory_integrity"], "mismatch")
+        self.assertEqual(len(report["errors"]), 2)
+        self.assertFalse(report["native_verified"])
+        res = self.call("verify", workbook=self.book.name, observed=self.actual.name, folder="mcp")
+        self.assertTrue(res["isError"])
+
+    def test_corrupted_observed_side_alone_is_blocked(self):
+        change(self.actual, lambda b: b["Changes"].__setitem__("F3", "[PLC1]D220"))
+        result = verify(self.book, self.actual, self.root / "comparison")
+        self.assertEqual(result["status"], "blocked")
+        self.assertIn("observed", result["errors"][0].lower())
+
+    def test_table_success_is_not_native_evidence(self):
+        before = sha(self.book)
+        res = self.call("verify", workbook=self.book.name, observed=self.actual.name, folder="mcp")
+        self.assertFalse(res["isError"])
+        concise = res["structuredContent"]
+        self.assertEqual(concise["status"], "verified")
+        self.assertEqual(concise["verification_kind"], "spreadsheet_comparison")
+        self.assertEqual(concise["inventory_integrity"], "matched")
+        self.assertFalse(concise["native_verified"])
+        html = (self.root / "mcp" / "report.html").read_text(encoding="utf8")
+        self.assertIn("表格相符 / Table match", html)
+        self.assertIn("对照表值", html)
+        self.assertNotIn("Verified", html)
+        self.assertEqual(sha(self.book), before)
+        result = audit(plan([A]), fixture_readback([A]))
+        self.assertNotIn("Verified", html_report(result))
+
+    def test_honest_mismatch_and_a_blocked_plan(self):
+        different = self.root / "different.xlsx"
+        write_book(different, [replace(A, old="[PLC1]D985", new=""), C])
+        out = self.root / "disagree"
+        result = verify(self.book, different, out)
+        self.assertEqual((result["status"], result["mismatches"]), ("failed", 1))
+        self.assertIn("Table mismatch", (out / "report.html").read_text(encoding="utf8"))
+        blocked = self.root / "blocked.xlsx"
+        write_book(blocked, [A, B])
+        self.assertEqual(verify(blocked, different, self.root / "stop")["status"], "blocked")
+
+    def test_quick_start_as_documented(self):
+        folder = self.root / "demo"
+        self.assertEqual(demo(folder, chinese=True)["blocked"], 3)
+        def fix(book):
+            book["Changes"]["G3"] = "[PLC1]D230"
+            book["Changes"]["G6"] = "[PLC2]X10"
+        change(folder / "conflicts.xlsx", fix)
+        report = preview(folder / "conflicts.xlsx", self.root / "fixed")
+        self.assertEqual((report["changes"], report["kept"], report["blocked"]), (6, 1, 0))
+        self.assertEqual(report["inventory_integrity"], "matched")
+
+
+class DeviceNames(unittest.TestCase):
+    def test_case_only_is_kept_and_cross_plc_is_blocked(self):
+        for field, width, addr in (("word_address", 16, "D100"), ("interlock_address", 1, "M1"),
+                                   ("bit_address", 1, "X1F")):
+            row = replace(A, field=field, width=width, old="[PlC1]" + addr, new="[plc1]" + addr)
+            self.assertEqual(plan([row])["kept"], 1)
+            self.assertEqual(plan([replace(row, new="[PLC2]" + addr)])["blocked"], 1)
+        interlock = Row("B1", "IL", "interlock_address", "MIT_SLMP", 1, "[PlC]M1", "[PLC]M2")
+        self.assertEqual(plan([interlock])["blocked"], 1)
+
+    def test_same_casefolded_signal_and_retained_owner(self):
+        alias = replace(A, part="Alias", old="[plc1]D100", new="[plc1]D300")
+        self.assertEqual(plan([A, alias])["changes"], 2)
+        self.assertEqual(plan([A, replace(alias, new="")])["changes"], 1)
+        self.assertEqual(plan([A, replace(B, old="[plc1]D300")])["blocked"], 2)
+        self.assertEqual(plan([A, replace(C, driver="MIT_QETH", old="[plc1]D350")])["status"],
+                         "blocked")
+        self.assertEqual(plan([A, replace(C, old="[PLC2]D300")])["blocked"], 0)
+
+    def test_authoritative_node_and_comparison(self):
+        project = replace(A, old="[LineA]D100", new="")
+        input_row = replace(A, old="[LINEA]D100", new="[linea]D102")
+        result = plan([input_row], baseline=[project])
+        self.assertEqual(result["status"], "preview")
+        self.assertEqual(result["rows"][0]["normalized"], "[LineA]D00000102")
+        self.assertEqual(audit(result, [replace(project, old="[LiNeA]D102")])["mismatches"], 0)
+        self.assertEqual(audit(result, [replace(project, old="[LineB]D102")])["mismatches"], 1)
+        stale = replace(input_row, old="[linea]D101")
+        self.assertEqual(plan([stale], baseline=[project])["status"], "blocked")
+        label = Row("B2", "A", "text", "", 0, "OK")
+        self.assertEqual(audit(plan([label]), [replace(label, old="ok")])["mismatches"], 1)
+
+    def test_inventory_resolves_unique_driver_and_rejects_aliases(self):
+        data = simulated()
+        channels = data["hardware"]["plc_devices"]
+        channels[0]["device_name"] = "plc1"
+        inv = inventory(data)
+        self.assertEqual((len(inv.rows), inv.excluded, inv.blockers), (24, [], []))
+        self.assertTrue(all(r.old.startswith("[plc1]") for r in inv.rows if r.driver))
+        channels.append(dict(channels[0], device_name="PLC1"))
+        with self.assertRaisesRegex(ValueError, "Duplicate|Ambiguous"):
+            inventory(data)
+
+    def test_unknown_external_node_cannot_drop_out_of_coverage(self):
+        data = simulated()
+        data["hardware"]["plc_devices"][0]["device_name"] = "Other"
+        self.assertTrue(inventory(data).blockers)

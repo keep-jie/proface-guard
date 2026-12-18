@@ -46,8 +46,7 @@ class Row:
                                (16,) if self.field == "lamp_word_address" else (16, 32)),
                 "Field and width differ")
         a = parse(self.driver, self.old, self.width)
-        b = parse(self.driver, self.target, self.width)
-        require(a.node == b.node, "禁止跨 PLC 转移 / node change")
+        b = a if self.target == self.old else parse(self.driver, self.target, self.width).on_node(a.node)
         require(a.area == b.area and (a.bit is None) == (b.bit is None),
                 "禁止跨软元件区替换 / device area change")
         require(a == b or self.field not in READ_ONLY, "Interlock edits disabled")
@@ -57,7 +56,11 @@ class Row:
 
 def canonical(row):
     old, new = row.validate()
-    return (old.normalized, new.normalized) if old else (row.old, row.target)
+    if not old:
+        return row.old, row.target  # Text and captions are case-sensitive.
+    # Area, number and bit syntax are already canonical. Fold only device names.
+    node = old.node.casefold()
+    return old.on_node(node).normalized, new.on_node(node).normalized
 
 
 def digest(data):
@@ -93,15 +96,27 @@ def plan(rows, source="", baseline=None, excluded=(), blockers=()):
                 ref = expected.get(row.key)
                 require(ref is not None, "Unknown part or slot")
                 require((ref.width, ref.driver) == (row.width, row.driver), "驱动或位宽不符 / metadata mismatch")
-                require(canonical(ref)[0] == canonical(row)[0], "旧值与工程不符 / stale old value")
+                original, _ = ref.validate()
+                if original is None:
+                    unchanged = ref.old == row.old
+                else:
+                    before = before.on_node(original.node)
+                    after = after.on_node(original.node)
+                    unchanged = before == original
+                require(unchanged, "旧值与工程不符 / stale old value")
             changed = before != after if before else row.old != row.target
             if changed:
                 item["state"] = "edit"
             if not before:
                 continue
-            require(nodes.setdefault(before.node.casefold(), (row.driver, before.node))
-                    == (row.driver, before.node), "PLC has inconsistent driver or spelling")
+            # Bound references already use the project spelling. For table-only plans,
+            # group aliases by the first old spelling, including retained references.
+            driver, name = nodes.setdefault(before.node.casefold(), (row.driver, before.node))
+            require(driver == row.driver, "PLC has inconsistent drivers")
+            before, after = before.on_node(name), after.on_node(name)
             item.update(radix=before.radix, normalized=after.normalized)
+            if not row.target.startswith(f"[{name}]"):
+                item["resolved_node"] = name
             # Group identical references. A signal intentionally shared before the move
             # can remain shared. Joining different signals is never inferred to be safe.
             for cell, mask in after.cells():

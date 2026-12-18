@@ -36,6 +36,6 @@ The native suite creates disposable offline projects. It confirms the driver IDs
 
 ## Releases
 
-Use `vMAJOR.MINOR.PATCH` tags. Before 1.0, document incompatible changes in the changelog and increment the minor version. Update `proface_guard/__init__.py`, both READMEs, links and `CHANGELOG.md`. Run `python tools/check_release.py --tag v0.1.0` with the intended version, then the portable and licensed local suites. Review staged media manually and test a clean installation. Publish a matching GitHub release only after CI has passed. Do not push local test output or an old working tree's history.
+Use `vMAJOR.MINOR.PATCH` tags. Before 1.0, document incompatible changes in the changelog and increment the minor version. Update `proface_guard/__init__.py`, both READMEs, links and `CHANGELOG.md`. Run `python tools/check_release.py --tag v0.1.1` with the intended version, then the portable and licensed local suites. Review staged media manually and test a clean installation. Publish a matching GitHub release only after CI has passed. Do not push local test output or an old working tree's history.
 
 Contributions are submitted under the [MIT license](LICENSE). Preserve the upstream notices in [NOTICE.md](NOTICE.md).

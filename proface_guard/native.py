@@ -17,7 +17,7 @@ from .address import BY_ID, NODE, PROFILES, parse, require
 from .files import json_bytes, output, sha
 from .plan import BITS, WORDS, READ_ONLY, TEXT, Row, audit, plan, unique_rows, digest
 from .report import save_reports
-from .sheet import read_book, write_book
+from .sheet import read_inventory, write_book
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "native" / "bin" / "GuardWorker.exe"
@@ -121,16 +121,20 @@ class Inventory:
 def inventory(data):
     """Identify nodes by channel driver ID, not by PLC1, model name or leading zeroes."""
     nodes = {}
+    known = set()
     exclusions, blockers, rows, slots = [], [], [], {}
     for device in data["hardware"]["plc_devices"]:
+        name = device["device_name"]
+        folded = name.casefold()
+        require(folded not in known, f"设备名有歧义 / Ambiguous PLC name: {name}")
+        known.add(folded)
         if device["is_internal"]:
             continue
-        name, driver_id = device["device_name"], device["driver_id"]
-        require(name.casefold() not in {n.casefold() for n in nodes}, "Duplicate PLC name")
+        driver_id = device["driver_id"]
         if driver_id not in BY_ID:
             blockers.append(f"{name} 未知驱动 / unknown driver ID {driver_id}")
             continue
-        nodes[name] = BY_ID[driver_id]
+        nodes[folded] = (name, BY_ID[driver_id])
     if not nodes:
         blockers.append("无法可靠识别 PLC / no supported PLC")
     if (data["check"].get("passed") is not True or data["check"].get("error_count") != 0
@@ -173,10 +177,14 @@ def inventory(data):
 
             for field, addr in part.get("addresses", {}).items():
                 node = NODE.fullmatch(addr)
-                driver = nodes.get(node[1]) if node else None
-                if not driver or field not in BITS | WORDS:
+                channel = nodes.get(node[1].casefold()) if node else None
+                if not channel or field not in BITS | WORDS:
                     exclusions.append(f"{key}/{field} unsupported address or node")
+                    if node and node[1].casefold() not in known and field in BITS | WORDS:
+                        blockers.append(f"{key}/{field} 未找到设备 / unresolved PLC [{node[1]}]")
                     continue
+                name_on_project, driver = channel
+                addr = f"[{name_on_project}]{node[2]}"
                 width = 1 if field in BITS else 16
                 if typ == "data_display":
                     code = part.get("data_code")
@@ -214,17 +222,19 @@ def export_book(project, workbook, chinese=False):
     data, source = snapshot(project)
     inv = inventory(data)
     write_book(workbook, inv.rows, source, chinese)
-    return dict(source_sha256=source, fields=len(inv.rows), excluded=inv.excluded,
+    return dict(source_sha256=source, fields=len(inv.rows), inventory_version=1, excluded=inv.excluded,
                 blockers=inv.blockers, hardware=data["hardware"], check=data["check"])
 
 
 def native_preview(project, workbook):
-    rows, origin = read_book(workbook)
-    require(origin, "Missing source fingerprint. Export the project workbook first.")
-    data, source = snapshot(project, origin)
+    book = read_inventory(workbook)
+    require(book.source, "Missing source fingerprint. Export the project workbook first.")
+    data, source = snapshot(project, book.source)
     inv = inventory(data)
-    report = plan(rows, source, inv.rows, inv.excluded, inv.blockers)
-    report.update(scope=COVERAGE, native_check=data["check"])
+    blockers = inv.blockers + ([book.problem] if book.problem else [])
+    report = plan(book.rows, source, inv.rows, inv.excluded, blockers)
+    report.update(scope=COVERAGE, native_check=data["check"], verification_kind="native_preview",
+                  inventory_integrity=book.integrity, native_verified=False)
     if report["status"] == "preview" and report["changes"]:
         try:
             jobs, _ = _changes(report, data, inv)
@@ -363,7 +373,8 @@ def apply(project, workbook, folder, approval):
     require(report["status"] == "preview" and report["changes"], "Blocked or empty plan")
     jobs, expected = _changes(report, data, inv)
     folder.mkdir(parents=True, exist_ok=False)
-    result = dict(report, status="failed", mismatches=1, errors=["Incomplete verification"])
+    result = dict(report, verification_kind="native_readback", status="failed",
+                  mismatches=1, errors=["Incomplete verification"])
     with tempfile.TemporaryDirectory(prefix="guard-") as temp:
         tmp = Path(temp)
         try:
@@ -376,6 +387,7 @@ def apply(project, workbook, folder, approval):
             actual, checksum = snapshot(staged)
             readback = inventory(actual)
             result = audit(report, readback.rows)
+            result["verification_kind"] = "native_readback"
             unforeseen = _same_pages(expected, actual) + readback.blockers
             result["errors"].extend(unforeseen)
             result["mismatches"] += len(unforeseen)
@@ -386,7 +398,7 @@ def apply(project, workbook, folder, approval):
             project_check(actual)
             require(sha(src) == report["source_sha256"] and sha(staged) == checksum, "File changed")
             output(folder / "verified.prx", staged.read_bytes())
-            result["output_sha256"] = checksum
+            result.update(output_sha256=checksum, native_verified=True)
             return result
         except Exception as exc:
             result.update(status="failed", mismatches=1, errors=[str(exc)])

@@ -1,5 +1,7 @@
 """One explicit editable column. No macro support, formula evaluation or linked workbooks."""
+from dataclasses import dataclass
 from io import BytesIO
+from itertools import islice
 from pathlib import Path
 import re
 from zipfile import ZipFile, BadZipFile
@@ -12,10 +14,27 @@ from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from .files import output
 from .address import require
-from .plan import Row, COLUMNS
+from .plan import Row, COLUMNS, digest
 
 MAX_BYTES = 16 * 1024 * 1024
+# Some spreadsheet applications store these empty ZIP directory records on Save.
+XLSX_DIRS = {"_rels/", "docprops/", "xl/", "xl/_rels/", "xl/tables/", "xl/theme/",
+             "xl/worksheets/", "xl/worksheets/_rels/", "xl/printersettings/"}
+PRINT_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings"
+PRINT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings"
 HEADERS = ("画面", "部件", "字段", "驱动", "位宽", "旧值", "新值", "备注")
+
+
+def _print_settings(archive, parts, links):
+    """Excel may persist opaque printer settings on save. Never read or extract the payload."""
+    require(parts == links and len(parts) <= 2, "Unexpected printer settings relationship")
+    if not parts:
+        return
+    types = ElementTree.fromstring(archive.read("[Content_Types].xml"))
+    defaults = [t.get("ContentType") for t in types if t.get("Extension") == "bin"]
+    for part in parts:
+        declared = [t.get("ContentType") for t in types if t.get("PartName") == "/" + part]
+        require((declared or defaults) == [PRINT_TYPE], "Unexpected printer settings type")
 
 
 def _xlsx(raw):
@@ -28,9 +47,17 @@ def _xlsx(raw):
                     "Invalid or duplicate workbook entries")
             require(sum(i.file_size for i in members) <= 48 * 1024 * 1024,
                     "Workbook expands above 48 MiB")
+            print_parts, print_links = set(), set()
             for info, name in zip(members, names):
                 require(not (info.flag_bits & 1) and ".." not in name and not name.startswith("/"),
                         "Encrypted or malformed XLSX")
+                if info.is_dir():
+                    require(info.file_size == 0 and name in XLSX_DIRS, "Unsupported workbook directory")
+                    continue
+                if re.fullmatch(r"xl/printerSettings/printerSettings[1-9][0-9]*\.bin", info.filename):
+                    require(0 < info.file_size <= 1024 * 1024, "Unexpected printer settings size")
+                    print_parts.add(info.filename)
+                    continue
                 require(name.endswith((".xml", ".rels")) and
                         not name.startswith(("xl/externallinks", "xl/embeddings", "xl/activex")),
                         "Use a plain XLSX workbook without links or embedded files")
@@ -38,6 +65,14 @@ def _xlsx(raw):
                     root = ElementTree.fromstring(z.read(info))
                     require(all(x.get("TargetMode", "").casefold() != "external" for x in root),
                             "External links are not allowed")
+                    for rel in root:
+                        target = rel.get("Target", "")
+                        if target.lower().endswith(".bin") or rel.get("Type") == PRINT_REL:
+                            require(rel.get("Type") == PRINT_REL and
+                                    re.fullmatch(r"xl/worksheets/_rels/sheet[12]\.xml\.rels", name) and
+                                    re.fullmatch(r"(?:\.\.|/xl)/printerSettings/printerSettings[1-9][0-9]*\.bin",
+                                                 target), "Unexpected binary relationship")
+                            print_links.add("xl/printerSettings/" + target.rsplit("/", 1)[1])
                 if name.startswith("xl/worksheets/") and name.endswith(".xml"):
                     for _, element in ElementTree.iterparse(z.open(info), events=("end",)):
                         tag = element.tag.rsplit("}", 1)[-1]
@@ -49,11 +84,63 @@ def _xlsx(raw):
                             ref = re.fullmatch(r"([A-H])([1-9][0-9]{0,4})", element.get("r", ""))
                             require(ref and int(ref[2]) <= 50001, "Data outside A1:H50001")
                         element.clear()
+            _print_settings(z, print_parts, print_links)
     except BadZipFile as exc:
         raise ValueError("Invalid Excel archive. Export an unencrypted .xlsx file.") from exc
 
 
-def read_book(path):
+@dataclass(frozen=True)
+class Book:
+    rows: list[Row]
+    source: str
+    integrity: str
+    problem: str = ""
+
+
+def _inventory_hash(rows, source):
+    # Bind exact A-F values, including the original spelling and leading zeros.
+    # Sorting entire tuples permits whole-row sorts. G and H are not part of the baseline.
+    fields = sorted((r.screen, r.part, r.field, r.driver, r.width, r.old) for r in rows)
+    return digest({"inventory_v1": fields, "project_sha256": source})
+
+
+def _inventory(book, rows):
+    # A v0.1.0 sheet had one metadata row. A table-only file may have none.
+    if "Source" not in book:
+        return Book(rows, "", "unknown")
+    meta = book["Source"]
+    meta.reset_dimensions()
+    records = list(islice(meta.iter_rows(max_col=8, values_only=True), 5))
+    require(len(records) in (1, 4) and records[0][0] == "project_sha256" and
+            all(v is None for record in records for v in record[2:]), "Malformed Source sheet")
+    origin = records[0][1]
+    if origin is None:
+        origin = ""
+    require(isinstance(origin, str) and (not origin or re.fullmatch("[0-9a-f]{64}", origin)),
+            "Invalid source hash")
+    if len(records) == 1:
+        return Book(rows, origin, "unknown")
+    require([r[0] for r in records[1:]] ==
+            ["inventory_version", "inventory_count", "inventory_sha256"],
+            "Malformed Source inventory")
+    version, count, checksum = (r[1] for r in records[1:])
+    require(type(version) is int and version == 1, "Unsupported Source inventory version")
+    require(type(count) is int and 1 <= count <= 50000, "Invalid Source inventory count")
+    require(isinstance(checksum, str) and re.fullmatch("[0-9a-f]{64}", checksum),
+            "Invalid Source inventory hash")
+    if count != len(rows):
+        return Book(rows, origin, "mismatch",
+                    f"清单原有 {count} 行，现有 {len(rows)} 行。请恢复整表。"
+                    f" / Inventory expected {count} rows, found {len(rows)}. Restore all rows.")
+    if checksum != _inventory_hash(rows, origin):
+        return Book(rows, origin, "mismatch",
+                    "清单不符。请恢复 A–F 列和 Source 页，只填写 G 列。"
+                    " / Inventory mismatch. Restore A-F and Source. Edit only G.")
+    return Book(rows, origin, "matched")
+
+
+def read_inventory(path):
+    """Read one snapshot, retaining a mismatch for structured preview diagnostics."""
     path = Path(path)
     require(path.suffix.lower() == ".xlsx" and path.stat().st_size <= MAX_BYTES,
             "Expected a plain .xlsx file up to 16 MiB")
@@ -84,20 +171,17 @@ def read_book(path):
             require(all(isinstance(value, str) for i, value in enumerate(values) if i != 4),
                     f"Row {n}: text cells required. Do not lose leading zeroes.")
             rows.append(Row(*values))
-        origin = ""
-        if "Source" in book:
-            meta = book["Source"]
-            meta.reset_dimensions()
-            records = list(meta.iter_rows(max_col=8, values_only=True))
-            require(len(records) == 1 and records[0][0] == "project_sha256" and
-                    not any(records[0][2:]), "Malformed Source sheet")
-            origin = records[0][1] or ""
-            require(isinstance(origin, str) and (not origin or re.fullmatch("[0-9a-f]{64}", origin)),
-                    "Invalid source hash")
         require(rows, "No changes table rows")
-        return rows, origin
+        return _inventory(book, rows)
     finally:
         book.close()
+
+
+def read_book(path):
+    """Keep the two-value API for existing scripts, fail closed on a damaged export."""
+    book = read_inventory(path)
+    require(not book.problem, book.problem)
+    return book.rows, book.source
 
 
 def write_book(path, rows, source="", chinese=False):
@@ -110,7 +194,6 @@ def write_book(path, rows, source="", chinese=False):
     sheet.title = "Changes"
     sheet.freeze_panes = "C2"
     sheet.sheet_view.showGridLines = False
-    sheet.sheet_properties.pageSetUpPr.fitToPage = True
     sheet.sheet_properties.tabColor = "0D9488"
     sheet.row_dimensions[1].height = 26
     sheet.append(HEADERS if chinese else COLUMNS)
@@ -140,6 +223,9 @@ def write_book(path, rows, source="", chinese=False):
     sheet.add_table(table)
     meta = book.create_sheet("Source")
     meta.append(["project_sha256", source])
+    meta.append(["inventory_version", 1])
+    meta.append(["inventory_count", len(rows)])
+    meta.append(["inventory_sha256", _inventory_hash(rows, source)])
     meta.column_dimensions["A"].width = 26
     meta.column_dimensions["B"].width = 78
     stream = BytesIO()

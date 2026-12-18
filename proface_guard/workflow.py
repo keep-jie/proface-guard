@@ -7,16 +7,42 @@ from .files import json_bytes, output
 from .native import native_preview
 from .plan import Row, audit, fixture_readback, plan
 from .report import save_reports
-from .sheet import read_book, write_book
+from .sheet import read_inventory, write_book
+
+
+def _table_report(book, observed=None):
+    # A valid source hash in Excel alone says nothing about the contents of a PRX.
+    books = {"planned": book}
+    if observed is not None:
+        books["observed"] = observed
+    labels = {"planned": "计划表 / Planned", "observed": "对照表 / Observed"}
+    problems = [f"{labels[side]} — {b.problem}" for side, b in books.items() if b.problem]
+    integrity = {side: b.integrity for side, b in books.items()}
+    state = "mismatch" if problems else "unknown" if "unknown" in integrity.values() else "matched"
+    report = plan(book.rows, book.source, blockers=problems)
+    if observed is None:
+        kind = "spreadsheet_preview"
+        scope = "仅检查表内数据，未与工程核对 / Spreadsheet preview only. No PRX check."
+    else:
+        kind = "spreadsheet_comparison"
+        scope = "仅比对两份表格，未重开工程 / Spreadsheet comparison only. No PRX check."
+        if report["status"] == "preview":
+            report = audit(report, observed.rows)
+        report["observed_source_sha256"] = observed.source
+    if state == "unknown":
+        scope += (" 完整性未知。缺少导出清单，删行会导致漏检。"
+                  " / Unknown completeness. Missing export inventory. Deleted rows may go undetected.")
+    report.update(scope=scope, verification_kind=kind, native_verified=False,
+                  inventory_integrity=state, input_integrity=integrity,
+                  approval_scope="spreadsheet_only")
+    return report
 
 
 def preview(workbook, folder, project=None):
     if project:
         report = native_preview(project, workbook)[0]
     else:
-        rows, origin = read_book(workbook)
-        report = plan(rows, origin)
-        report["scope"] = "仅检查表内数据 · Spreadsheet only, no project binding verified"
+        report = _table_report(read_inventory(workbook))
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     save_reports(folder, report)
@@ -24,11 +50,7 @@ def preview(workbook, folder, project=None):
 
 
 def verify(workbook, observed, folder):
-    rows, source = read_book(workbook)
-    actual, observed_hash = read_book(observed)
-    report = audit(plan(rows, source), actual)
-    report.update(scope="两份表格比对 · Spreadsheet comparison only, no native project check",
-                  observed_source_sha256=observed_hash)
+    report = _table_report(read_inventory(workbook), read_inventory(observed))
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     save_reports(folder, report)

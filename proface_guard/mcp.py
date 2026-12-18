@@ -42,9 +42,9 @@ def definitions(write=False):
         dict(folder=PATH, zh=ZH), ["zh"])
     add("export", "Export supported fields from a saved, local PRX into a new review workbook.",
         dict(project=PATH, workbook=PATH, zh=ZH), ["zh"])
-    add("preview", "Create HTML/JSON of edits and conflicts. Include project for a binding PRX review.",
+    add("preview", "Check inventory_integrity and edits. Pass project for the digest required by apply.",
         dict(workbook=PATH, folder=PATH, project=PATH), ["project"])
-    add("verify", "Compare a plan and read-back table. No native project verification.",
+    add("verify", "Compare two tables. Inspect inventory_integrity. A table match always has native_verified=false.",
         dict(workbook=PATH, observed=PATH, folder=PATH))
     add("blueprint", "Review a synthetic GP-4601T blueprint. Save expected read-back as JSON.",
         dict(blueprint=PATH, folder=PATH))
