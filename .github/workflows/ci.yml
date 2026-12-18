@@ -1,0 +1,54 @@
+name: CI
+
+'on':
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.os }} / Python ${{ matrix.python }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ['3.11', '3.12', '3.13']
+    env:
+      PYTHONUTF8: '1'
+      PIP_DISABLE_PIP_VERSION_CHECK: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check tracked files
+        run: python tools/check_release.py
+      - name: Match tag to release version
+        if: startsWith(github.ref, 'refs/tags/')
+        shell: bash
+        run: python tools/check_release.py --tag "$GITHUB_REF_NAME"
+      - name: Install pinned spreadsheet dependencies
+        run: |
+          python -m pip install --only-binary=:all: --require-hashes -r requirements.txt
+      - name: Compile x86 adapter without vendor binaries
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./native/build.ps1
+      - name: Run portable tests
+        run: python -m unittest discover -v
+      - name: Exercise installed command line
+        run: |
+          python -I guard.py doctor
+          python -I guard.py demo output-ci --zh
+      - name: Test isolated installer
+        if: matrix.python == '3.12'
+        run: python -I install.py

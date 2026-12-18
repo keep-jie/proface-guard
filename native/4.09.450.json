@@ -1,0 +1,16 @@
+{
+  "Designer.BaseLibraries.dll": "98e9e760a21774e2c4a0b5eea79554ed32f2d25e2fabe928693e2809d6345775",
+  "Designer.Editors.Controls.dll": "cd674e27b5fead36253880eeeec25b9ead265090f510a5d2827d1333caff6c83",
+  "Designer.Editors.Dialogs.dll": "565a96f8e872296dd0aecd0f0f106b850d47884a30c940e28bfb68cff87587d8",
+  "Designer.Editors.Models.dll": "da23f57f2b66eb039a34a3ed59256a3c555219ad89c7138107b1637995692ba7",
+  "Designer.Editors.Views.dll": "a12401318275347cc291bd5c65c2db89ed980a5ca2c9e0c38519bc7ba58dd1ed",
+  "Designer.Editors.WorkSpaces.dll": "e0fd4ba9c56010fb3c3bcee79763257d2c2c1dbf0ae2ae9e2f42eefe46b6221a",
+  "Designer.Frame.Interfaces.dll": "3731db2fc0832c2a08126a2803c3a7f322aad5b6991772cf572bc9453e1f10de",
+  "Designer.Frame.Systems.dll": "b6e0b15593bdd6407246b6976936a3f834dc90a71d840de46f4ba0a9735ff803",
+  "Designer.Frame.Windows.dll": "d8853cc00210f67d14f88cbeebc7dffe1eaaf830fafb62213ac7d8cec3e0aa1f",
+  "Designer.Parts.dll": "99fb6ac6ed12762347a85804ffa66719ddfb3be03933bfcf39efdd72a0043bef",
+  "Designer.Parts.Windows.dll": "e7aef6b5cb6c16cd5231d84808c3fcd419cd341b6834408ead33c2f94b3f8c56",
+  "Designer.Frame.exe": "35e4c7d2419d0ae53522629738431f11bb4f3b947059f23f4ff2163a82b54961",
+  "UBL.dll": "51acd06a1fb85d6c297b2739e377a66948de05796a2727925927450ff1cf7f91",
+  "UEF.dll": "b3f72017aebc3cf5e1d90ec0277999ab751be37e572bf189bb86a7c17dd4313e"
+}

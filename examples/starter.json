@@ -1,0 +1,27 @@
+{
+  "driver": "MIT_SLMP",
+  "screens": [
+    {
+      "screen": 1,
+      "title": "Batch counter",
+      "parts": [
+        {"type":"text", "x":36, "y":24, "text":"Offline lab"},
+        {"type":"word_switch", "x":36, "y":90, "width":160, "height":60, "address":"[PLC1]D100", "action":"write", "value":12, "label":"Preset"},
+        {"type":"word_switch", "x":224, "y":90, "width":160, "height":60, "address":"[PLC1]D110", "base_address":"[PLC1]D120", "action":"add", "value":5, "label":"Plus five", "color":"#00FF00", "frame_color":"#0000FF"},
+        {"type":"word_switch", "x":412, "y":90, "width":160, "height":60, "address":"[PLC1]D130", "base_address":"[PLC1]D140", "action":"subtract", "value":3, "label":"Minus three", "color":"#FFFF00", "frame_color":"#FF0000"},
+        {"type":"bit_lamp", "x":36, "y":210, "width":160, "height":60, "address":"[PLC1]M19", "label_off":"Wait", "label_on":"Ready", "color_off":"#FF0000", "color_on":"#00FF00", "frame_color":"#0000FF"},
+        {"type":"word_lamp", "x":224, "y":210, "width":160, "height":60, "address":"[PLC1]D150", "labels":["Idle","Count"], "colors":["#0000FF","#FFFF00"], "frame_color":"#FF0000"},
+        {"type":"bit_switch", "x":412, "y":210, "width":160, "height":60, "address":"[PLC1]M23", "action":"momentary", "lamp_address":"[PLC1]M24", "label_off":"Test", "label_on":"OK", "color_off":"#0000FF", "color_on":"#00FF00", "frame_color":"#FFFF00"},
+        {"type":"numeric_display", "x":36, "y":326, "width":192, "height":56, "address":"[PLC1]D160", "data_type":"dec32", "digits":6}
+      ]
+    },
+    {
+      "screen": 2,
+      "title": "Status",
+      "parts": [
+        {"type":"bit_lamp", "x":36, "y":92, "width":160, "height":60, "address":"[PLC1]X1F", "label_off":"A", "label_on":"B"},
+        {"type":"numeric_display", "x":224, "y":92, "width":128, "height":56, "address":"[PLC1]D170", "data_type":"dec16", "digits":4}
+      ]
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+{
+  "B1/@0/text": "Demo mode 1",
+  "B1/SL_0001/word_address": "[PLC1]D212",
+  "B1/SL_0001/base_address": "[PLC1]D214",
+  "B1/SL_0001/label_0": "Add five",
+  "B1/SL_0002/word_address": "[PLC1]D216",
+  "B1/SL_0003/lamp_bit_address": "[PLC1]M35",
+  "B1/SL_0004/lamp_word_address": "[PLC1]D220",
+  "B1/SL_0005/lamp_bit_address": "[PLC1]M36",
+  "B1/SL_0005/bit_address": "[PLC1]M37",
+  "B1/SL_0005/label_1": "Yes",
+  "B1/DD_0000/word_address": "[PLC1]D222",
+  "B2/SL_0000/lamp_bit_address": "[PLC1]X2C",
+  "B2/DD_0000/word_address": "[PLC1]D224"
+}

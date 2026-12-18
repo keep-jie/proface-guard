@@ -1,0 +1,90 @@
+# 安装与接入 / Setup
+
+[中文首页](../README.md) · [English](../README.en.md) · [Reference](reference.md)
+
+## 环境 / Environment
+
+| 用途 / Scope | 要求 / Requirements |
+| --- | --- |
+| Excel、HTML、MCP | Python 3.11–3.13, venv, pip, a local filesystem with hard links |
+| PRX | Windows, a matching local GP-Pro EX 4.09.450 installation, PowerShell 7 on PATH, .NET Framework 4.8 including x86 libraries |
+| Codex registration | Optional Codex CLI, writable user configuration and a dedicated workspace |
+
+`install.cmd` 优先使用 `PROFACE_PYTHON` 指定的解释器，其次尝试 `py -3` 或 `python.exe`。未传参数时会暂停显示结果。安装脚本不修改系统 Python。升级前应保留私人工作目录，使用新目录解压新版。
+
+The installer creates `.venv` in the checkout. On Windows it compiles `native/bin/GuardWorker.exe` locally if `pwsh` is available. Use `--no-native` to skip compilation. An unavailable native adapter does not disable Excel review. `doctor --native-required` returns a nonzero exit code if the adapter cannot run.
+
+~~~powershell
+# Pick an installed Python when the default launcher is unsuitable.
+$env:PROFACE_PYTHON = (Get-Command python.exe).Source
+.\install.cmd --no-native
+.\guard.cmd doctor
+
+# Optional offline installation from a prepared wheel directory.
+python -m pip download --only-binary=:all: --require-hashes -r requirements.txt -d wheelhouse
+.\install.cmd --wheelhouse wheelhouse
+~~~
+
+可在会话环境变量 `GPPROEX_DIR` 指定非默认的 **GP-Pro EX 安装目录**。若指纹不同，保留表格流程，核对版本后再尝试原生操作。不要直接把自己的哈希填入白名单。
+
+Set `GPPROEX_DIR` to a trusted local install directory for a non-default installation. The [fingerprints](../native/4.09.450.json) are compatibility checks on selected files, not authentication of the installation. Treat all vendor files and project inputs as trusted local dependencies. Do not run the service on an untrusted share or expose it to a network.
+
+## Codex
+
+~~~powershell
+.\install.cmd --codex
+codex mcp get proface_guard
+~~~
+
+安装器在仓库下创建 `workspace`，向其中放入虚构的 `starter.json`，把 `skills/proface-guard` 装入用户 Skill 目录，并添加全局 `proface_guard` MCP。若有同名但内容不同的配置，会保留原配置并停止注册。重启客户端后可试以下提示。
+
+> 用 $proface-guard 在新目录 trial 生成示例，告诉我 D221 和 X8 为什么会被拦截。只做表格测试。
+
+Registration is optional and additive. The installer respects `CODEX_HOME` and otherwise uses the user's `.codex` folder. Restart the client after registration. For a manual setup, replace the three paths in this client-neutral JSON with absolute paths. Use the virtual environment's `Scripts/python.exe` on Windows or `bin/python` on Linux and macOS.
+
+~~~json
+{
+  "mcpServers": {
+    "proface_guard": {
+      "command": "<absolute-venv-python>",
+      "args": ["-I", "-X", "utf8", "<absolute-guard.py>", "serve", "--root", "<dedicated-workspace>"]
+    }
+  }
+}
+~~~
+
+`serve` implements stdio JSON-RPC initialization, ping, tool listing and invocation for [MCP 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools). Input paths are relative to the configured workspace. The root must exist and must not be a volume root. Keep it writable only by trusted users. This is a path guard, not an OS sandbox. Reports and filenames can contain private data. Your MCP client determines which information it sends to a model.
+
+| Tool | Required inputs | Optional |
+| --- | --- | --- |
+| `guard_doctor` | — | — |
+| `guard_address` | `driver, raw, width` | `offset` as a decimal count |
+| `guard_demo` | `folder` | `zh` |
+| `guard_export` | `project, workbook` | `zh` |
+| `guard_preview` | `workbook, folder` | `project` for native preview |
+| `guard_verify` | `workbook, observed, folder` | — |
+| `guard_blueprint` | `blueprint, folder` | — |
+| `guard_apply` | `project, workbook, folder, approval` | requires `--allow-write` |
+| `guard_compose` | `blueprint, folder, approval` | requires `--allow-write` |
+
+默认配置可以创建新表格、报告和预览文件，不能生成 PRX。要让另一独立 MCP 服务支持原生写入，工程师可在完成复核流程设计后，在该服务参数最后添加 `--allow-write`。摘要仅绑定计划，不能替代用户对具体修改的授权。
+
+Only enable PRX creation on a trusted workstation. Append `--allow-write` to the server command if you intend to expose those tools. The same client can request a digest and return it. The digest detects a changed plan and is **not** a separate human approval mechanism. Leave creation disabled and use the CLI's explicit apply step when independent review matters.
+
+For a separate CLI-only trial with a JSON blueprint, run the following in PowerShell.
+
+~~~powershell
+.\guard.cmd compose examples\starter.json design
+$plan = Get-Content -Raw -Encoding UTF8 .\design\composition-preview.json | ConvertFrom-Json
+# Review the expected channels, actions, labels and geometry before continuing.
+.\guard.cmd compose examples\starter.json project-out --approve $plan.approval
+~~~
+
+## 故障处理 / Troubleshooting
+
+- `PowerShell not found` or missing worker — launch PowerShell 7, run `pwsh -NoProfile -File native/build.ps1`, then `doctor --native-required`. The worker requires the .NET Framework x86 reference files under the Windows Framework directory.
+- `Stale source` / `旧值与工程不符` — export the currently saved file again. Reconcile edits by full slot identity. Keep the original plan for audit.
+- `Blocked` — inspect `report.html` and `report.json`. Resolve conflicting destinations or revert the affected rows. A new preview needs a fresh output directory.
+- `Destination exists` — choose a new filename or directory. Hard links are required for atomic publication. Use a private NTFS or other suitable local filesystem.
+- 卸载时，如果已注册 Codex，运行 `codex mcp remove proface_guard`。移除用户目录中的对应 Skill 前先核对名称，另存个人修改。卸载项目文件前备份 `workspace` 下的工程和报告。
+- For upgrades, preserve private work outside the checkout. Remove only the matching MCP registration and Skill after checking for local edits. Install a fresh version and run the tutorial before migrating.

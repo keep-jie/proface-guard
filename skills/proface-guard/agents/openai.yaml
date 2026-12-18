@@ -1,0 +1,4 @@
+interface:
+  display_name: "Proface Guard"
+  short_description: "Review Excel edits and verify offline GP-Pro EX copies"
+  default_prompt: "Use $proface-guard to check my offline GP-Pro EX point table, show the proposed changes and list anything that needs review."

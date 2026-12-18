@@ -1,0 +1,137 @@
+"""Opt in only on Windows with a licensed, matching GP-Pro EX installation."""
+import os
+import shutil
+import tempfile
+import unittest
+from dataclasses import replace
+from pathlib import Path
+
+from proface_guard.address import parse, PROFILES
+from proface_guard.compose import compose
+from proface_guard.files import json_bytes, json_input, sha
+from proface_guard.native import _call, apply, doctor, export_book, snapshot
+from proface_guard.sheet import read_book, write_book
+from proface_guard.workflow import preview
+
+STARTER = Path(__file__).resolve().parents[1] / "examples" / "starter.json"
+
+EDITS = {
+    "B1/@0/text": "Demo mode 1",
+    "B1/SL_0001/word_address": "[PLC1]D212",
+    "B1/SL_0001/base_address": "[PLC1]D214",
+    "B1/SL_0001/label_0": "Add five",
+    "B1/SL_0002/word_address": "[PLC1]D216",
+    "B1/SL_0003/lamp_bit_address": "[PLC1]M35",
+    "B1/SL_0004/lamp_word_address": "[PLC1]D220",
+    "B1/SL_0005/lamp_bit_address": "[PLC1]M36",
+    "B1/SL_0005/bit_address": "[PLC1]M37",
+    "B1/SL_0005/label_1": "Yes",
+    "B1/DD_0000/word_address": "[PLC1]D222",
+    "B2/SL_0000/lamp_bit_address": "[PLC1]X2C",
+    "B2/DD_0000/word_address": "[PLC1]D224",
+}
+
+
+@unittest.skipUnless(os.environ.get("GUARD_NATIVE_TESTS") == "1", "optional offline GP-Pro EX tests")
+class Native(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        status = doctor()
+        if not status["native_ready"]:
+            raise RuntimeError(status)
+        cls.work = tempfile.TemporaryDirectory(prefix="guard-")
+        cls.addClassCleanup(cls.work.cleanup)
+        cls.root = Path(cls.work.name)
+        cls.created = compose(STARTER, cls.root / "created", compose(STARTER)["approval"])
+        cls.project = cls.root / "created" / "verified.prx"
+        cls.table = cls.root / "inventory.xlsx"
+        export_book(cls.project, cls.table, chinese=True)
+        cls.rows, cls.source = read_book(cls.table)
+
+    def test_creation_and_roundtrip(self):
+        self.assertEqual(self.created["fields"], 24)
+        self.assertEqual(self.created["count"], 10)
+        updated = [replace(r, new=EDITS.get(r.key, "")) for r in self.rows]
+        book = self.root / "changes.xlsx"
+        write_book(book, updated, self.source)
+        plan = preview(book, self.root / "review", self.project)
+        self.assertEqual((plan["changes"], plan["kept"], plan["blocked"]), (13, 11, 0))
+        self.assertEqual(plan["excluded"], [])
+        dest = self.root / "applied"
+        result = apply(self.project, book, dest, plan["approval"])
+        self.assertEqual(result["status"], "verified", result.get("errors"))
+        self.assertEqual(result["mismatches"], 0)
+        self.assertEqual(sha(self.project), self.source)
+        self.assertEqual(sha(dest / "verified.prx"), result["output_sha256"])
+        self.assertTrue((dest / "report.html").exists())
+        self.assertTrue(all(r["verified"] for r in result["rows"]))
+        self.assertEqual(result["native_check"]["warning_count"], 0)
+        self.assertEqual(result["native_check"]["error_count"], 0)
+
+    def test_stale_and_omitted(self):
+        dest = self.root / "forbidden"
+        with self.assertRaisesRegex(ValueError, "changed"):
+            snapshot(self.project, "0" * 64)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            apply(self.project, self.table, dest, "bad")
+        self.assertFalse(dest.exists())
+        edited = self.root / "omitted.xlsx"
+        write_book(edited, self.rows[1:], self.source)
+        self.assertEqual(preview(edited, self.root / "rejected", self.project)["status"], "blocked")
+
+    def test_chinese_labels_and_reflow(self):
+        spec = json_input(STARTER)
+        page = spec["screens"][0]
+        page["title"] = "离线试验"
+        page["parts"][0]["text"] = "工作台"
+        page["parts"][2]["label"] = "加五"
+        page["parts"][4].update(label_on="就绪", color_on="#12AB96", frame_color="#FF9010")
+        path = self.root / "labels.json"
+        path.write_bytes(json_bytes(spec))
+        compose(path, self.root / "zh", compose(path)["approval"])
+        project = self.root / "zh" / "verified.prx"
+        template = self.root / "original-zh.xlsx"
+        export_book(project, template, True)
+        rows, src = read_book(template)
+        changes = {"B1/@0/text": "工作台一号", "B1/SL_0001/label_0": "计数加五",
+                   "B1/SL_0003/label_1": "已就绪"}
+        target = self.root / "edited-zh.xlsx"
+        write_book(target, [replace(r, new=changes.get(r.key, "")) for r in rows], src, True)
+        review = preview(target, self.root / "zh-review", project)
+        self.assertEqual(review["changes"], 3)
+        self.assertGreater(review["rows"][0]["new_width"], review["rows"][0]["old_width"])
+        result = apply(project, target, self.root / "zh-output", review["approval"])
+        self.assertEqual(result["status"], "verified")
+        self.assertEqual(result["mismatches"], 0)
+
+    def test_native_drivers(self):
+        for driver, profile in PROFILES.items():
+            with self.subTest(driver=driver):
+                bits, words = {
+                    16: ("X7 X8 XA X1F Y10 M10 M19 B1E D10.0 D10.F", "D100 W1F ZR0 R10"),
+                    8: ("X7 X10 Y10 M10 M19 D10.0 D10.F", "D100 R10"),
+                    None: ("000001 100001", "400001 300001"),
+                }[profile.xy_base]
+                spec = json_input(STARTER)
+                spec["driver"] = driver
+                part = spec["screens"][1]["parts"][1]
+                part["address"] = "[PLC1]" + words.split()[0]
+                spec["screens"] = [dict(screen=1, title="Test", parts=[part])]
+                path = self.root / (driver + ".json")
+                path.write_bytes(json_bytes(spec))
+                target = self.root / driver
+                compose(path, target, compose(path)["approval"])
+                with tempfile.TemporaryDirectory(prefix="guard-") as temp:
+                    shutil.copyfile(target / "verified.prx", Path(temp) / "input.prx")
+                    tests = [(addr, width) for names, width in [(bits, 1), (words, 16)]
+                             for addr in names.split()]
+                    items = [dict(address="[PLC1]" + k, bit=w == 1) for k, w in tests]
+                    native = _call("validate", folder=temp, items=items)["items"]
+                    self.assertEqual(len(native), len(items))
+                    for (name, width), result in zip(tests, native):
+                        expected = parse(driver, "[PLC1]" + name, width)
+                        self.assertEqual(expected.normalized, result["normalized"], driver + " " + name)
+                    if profile.xy_base == 8:
+                        negative = _call("validate", folder=temp, items=[
+                            dict(address="[PLC1]X8", bit=True)])["items"][0]
+                        self.assertFalse(negative["normalized"])
