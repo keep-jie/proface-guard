@@ -2,11 +2,17 @@
 
 [中文首页](../README.md) · [English](../README.en.md) · [Reference](reference.md)
 
+使用前可[下载虚构示例](https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/proface-guard-samples-v0.1.2.zip)，解压后打开 `blocked/report.html`。要在助手里试用点表功能，可用[便携扩展](portable.md)。下面是完整安装步骤。
+
+For a client that supports Python MCPB packages, the [portable edition](portable.md) needs no package installation. The following steps use the full checkout.
+
 ## 环境 / Environment
 
 | 用途 / Scope | 要求 / Requirements |
 | --- | --- |
-| Excel、HTML、MCP | Python 3.11+ (tested on 3.11–3.13), venv, pip, a local filesystem with hard links |
+| `guard.py address` and `guard.py tools` | Python 3.11+ standard library |
+| 便携扩展 / Portable MCPB | Python 3.11+ on the client PATH, a compatible local client, a private directory with hard links |
+| 完整安装 / Full Excel, HTML, MCP | Python 3.11+ (tested on 3.11–3.13), venv, pip, a local filesystem with hard links |
 | PRX | Windows, a matching local GP-Pro EX 4.09.450 installation, PowerShell 7 on PATH, .NET Framework 4.8 including x86 libraries |
 | Codex registration | Optional Codex CLI, writable user configuration and a dedicated workspace |
 
@@ -29,9 +35,9 @@ python -m pip download --only-binary=:all: --require-hashes -r requirements.txt 
 
 Set `GPPROEX_DIR` to a trusted local install directory for a non-default installation. The [fingerprints](../native/4.09.450.json) are compatibility checks on selected files, not authentication of the installation. Treat all vendor files and project inputs as trusted local dependencies. Do not run the service on an untrusted share or expose it to a network.
 
-## Upgrading to v0.1.1
+## Upgrading to v0.1.2
 
-先备份独立工作目录、当前 Skill 和 MCP 配置。在新版中运行 `doctor` 确认版本，保留旧点表并重新预览。新版可读旧表，旧版不能读取新版清单。若更新同路径的本机安装，请核对原 Skill 没有个人改动，再将仓库内 `skills/proface-guard` 的文件同步到对应的用户目录。路径没变时可沿用原来的 MCP 注册。更换安装目录时须同步调整客户端命令和工作目录。重启客户端后通过 `guard_doctor` 确认服务版本。
+先备份独立工作目录、当前 Skill 和 MCP 配置。在新版中运行 `doctor` 确认版本，保留旧点表并重新预览。v0.1.1 与 v0.1.2 的点表格式一致，v0.1.0 无法读取新版清单。若更新同路径的本机安装，请核对原 Skill 没有个人改动，再将仓库内 `skills/proface-guard` 的文件同步到对应的用户目录。路径没变时可沿用原来的 MCP 注册。更换安装目录时须同步调整客户端命令和工作目录。重启客户端后通过 `guard_doctor` 确认服务版本。
 
 Back up your workspace, installed Skill and MCP configuration. Run `doctor` in the new installation. Keep old spreadsheets and create a fresh preview before applying. If your installation path is unchanged, the existing server registration can be reused. Review local Skill edits before updating the installed copy from `skills/proface-guard`. If you moved the installation, update the client command and workspace paths. Restart your client and confirm `guard_doctor` reports the new version. The installer will stop if it finds a different Skill or configuration.
 
@@ -60,6 +66,8 @@ Registration is optional and additive. The installer respects `CODEX_HOME` and o
 ~~~
 
 `serve` implements stdio JSON-RPC initialization, ping, tool listing and invocation for [MCP 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools). Input paths are relative to the configured workspace. The root must exist and must not be a volume root. Keep it writable only by trusted users. This is a path guard, not an OS sandbox. Reports and filenames can contain private data. Your MCP client determines which information it sends to a model.
+
+For the [exact schemas and a working JSON-RPC example](mcp.md), see the MCP reference. The table covers the full installation. With `--portable` or the MCPB, omit `guard_export`, `guard_apply`, `guard_compose` and the `project` argument of `guard_preview`.
 
 | Tool | Required inputs | Optional |
 | --- | --- | --- |

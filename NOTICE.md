@@ -6,4 +6,4 @@ The C# worker in [native/engine](native/engine) is adapted from [Pro-face GP-Pro
 
 No vendor executable, parts library, DLL, license key or machine project is distributed. The optional native worker loads components from a separate, authorized local installation. Keep the software and sample output on systems where you have the required rights.
 
-Runtime dependencies are installed from separate Python distributions. See [openpyxl](https://pypi.org/project/openpyxl/), [et-xmlfile](https://pypi.org/project/et-xmlfile/) and [defusedxml](https://pypi.org/project/defusedxml/) for their own licenses.
+The full installer uses separate Python distributions. The portable MCPB includes the original files from three hash-pinned pure Python wheels under `lib/`, including their `.dist-info` license texts. It omits the C# adapter and all vendor software. See [openpyxl](https://pypi.org/project/openpyxl/), [et-xmlfile](https://pypi.org/project/et-xmlfile/) and [defusedxml](https://pypi.org/project/defusedxml/) for their own licenses.

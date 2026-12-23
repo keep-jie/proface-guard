@@ -17,7 +17,7 @@ from .address import BY_ID, NODE, PROFILES, parse, require
 from .files import json_bytes, output, sha
 from .plan import BITS, WORDS, READ_ONLY, TEXT, Row, audit, plan, unique_rows, digest
 from .report import save_reports
-from .sheet import read_inventory, write_book
+from .sheet import read_inventory, spreadsheet_info, write_book
 
 ROOT = Path(__file__).resolve().parents[1]
 WORKER = ROOT / "native" / "bin" / "GuardWorker.exe"
@@ -39,9 +39,6 @@ def mismatches(path):
 
 
 def doctor(probe=True):
-    from . import __version__
-    import openpyxl
-    import defusedxml
     gp = installation()
     problems = []
     if sys.platform != "win32":
@@ -54,9 +51,8 @@ def doctor(probe=True):
             problems.append("4.09.450 fingerprint mismatch: " + ", ".join(diff))
     if not WORKER.is_file() or not WORKER.with_suffix(".exe.config").is_file():
         problems.append("Native worker missing. Run pwsh -File native/build.ps1")
-    result = dict(version=__version__, python=sys.version.split()[0], excel=openpyxl.__version__,
-                  xml=defusedxml.__version__, profiles=list(PROFILES), offline=True,
-                  powershell7=bool(shutil.which("pwsh")), native_ready=not problems, issues=problems)
+    result = dict(spreadsheet_info(), powershell7=bool(shutil.which("pwsh")),
+                  native_ready=not problems, issues=problems)
     if probe and not problems:
         try:
             result["engine"] = _call("gppro_doctor")

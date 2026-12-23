@@ -69,7 +69,7 @@ class Blueprints(TestCase):
             blueprint(spec)
 
     def test_stale_approval_cannot_start_worker(self):
-        with TemporaryDirectory() as directory, patch("proface_guard.compose._call") as worker:
+        with TemporaryDirectory() as directory, patch("proface_guard.native._call") as worker:
             target = Path(directory) / "no"
             with self.assertRaisesRegex(ValueError, "approval"):
                 compose(STARTER, target, "0" * 64)

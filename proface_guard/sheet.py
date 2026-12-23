@@ -4,6 +4,7 @@ from io import BytesIO
 from itertools import islice
 from pathlib import Path
 import re
+import sys
 from zipfile import ZipFile, BadZipFile
 
 from defusedxml import ElementTree
@@ -13,7 +14,8 @@ from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.table import Table, TableStyleInfo
 
 from .files import output
-from .address import require
+from . import __version__
+from .address import PROFILES, require
 from .plan import Row, COLUMNS, digest
 
 MAX_BYTES = 16 * 1024 * 1024
@@ -23,6 +25,13 @@ XLSX_DIRS = {"_rels/", "docprops/", "xl/", "xl/_rels/", "xl/tables/", "xl/theme/
 PRINT_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings"
 PRINT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings"
 HEADERS = ("画面", "部件", "字段", "驱动", "位宽", "旧值", "新值", "备注")
+
+
+def spreadsheet_info():
+    import defusedxml
+    import openpyxl
+    return dict(version=__version__, python=sys.version.split()[0], excel=openpyxl.__version__,
+                xml=defusedxml.__version__, profiles=list(PROFILES), offline=True)
 
 
 def _print_settings(archive, parts, links):

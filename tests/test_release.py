@@ -1,4 +1,7 @@
 import hashlib
+from io import BytesIO
+import json
+from zipfile import ZipFile
 from pathlib import Path
 from unittest import TestCase
 
@@ -29,3 +32,31 @@ class ReleaseChecks(TestCase):
         for name, digest in ASSETS.items():
             self.assertEqual(hashlib.sha256((ROOT / name).read_bytes()).hexdigest(), digest)
             self.assertTrue(inspect(name, b"altered"))
+
+    def test_downloadable_tutorial_uses_only_synthetic_data(self):
+        from tools.sample_pack import make_samples
+        with ZipFile(BytesIO(make_samples())) as archive:
+            self.assertIsNone(archive.testzip())
+            expected = {"START-HERE.txt", "changes.xlsx", "conflicts.xlsx", "sample-readback.xlsx"}
+            expected.update(f"{name}/report.{ext}" for name in ("blocked", "preview", "comparison")
+                            for ext in ("json", "html"))
+            self.assertCountEqual(archive.namelist(), expected)
+            for name in archive.namelist():
+                raw = archive.read(name)
+                if name.endswith(".html"):
+                    self.assertNotRegex(raw.lower(), rb"<(script|iframe|link|object|img|form)\b")
+                elif name.endswith(".xlsx"):
+                    with ZipFile(BytesIO(raw)) as book:
+                        self.assertIn(b"Proface Guard", book.read("docProps/core.xml"))
+                        for part in book.namelist():
+                            self.assertNotRegex(part.lower(), r"macro|vbaproject|externallinks")
+                            self.assertNotIn(b'TargetMode="External"', book.read(part))
+                            if part.startswith("xl/worksheets/"):
+                                self.assertNotRegex(book.read(part), rb"<f[ >]")
+                elif name.endswith(".json"):
+                    result = json.loads(raw)
+                    self.assertFalse(result["native_verified"])
+                    self.assertEqual(result["approval_scope"], "spreadsheet_only")
+            self.assertEqual(json.loads(archive.read("blocked/report.json"))["blocked"], 3)
+            self.assertEqual(json.loads(archive.read("preview/report.json"))["changes"], 6)
+            self.assertEqual(json.loads(archive.read("comparison/report.json"))["mismatches"], 0)

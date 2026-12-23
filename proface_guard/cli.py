@@ -5,9 +5,6 @@ import sys
 
 from . import __version__
 from .address import inspect_address, PROFILES
-from .compose import compose
-from .native import apply, doctor, export_book
-from .workflow import compose_preview, demo, preview, summary, verify
 
 
 def parser():
@@ -45,9 +42,13 @@ def parser():
     c.add_argument("blueprint")
     c.add_argument("folder")
     c.add_argument("--approve", help="omit for preview. Provide the digest to create in a new folder")
-    m = sub.add_parser("serve", help="offer local tools over stdio")
+    t = sub.add_parser("tools", help="print the MCP tools/list result as JSON and exit")
+    m = sub.add_parser("serve", help="offer local MCP tools over stdio")
     m.add_argument("--root", required=True, help="existing dedicated workspace")
-    m.add_argument("--allow-write", action="store_true", help="also offer verified PRX creation")
+    for command in (t, m):
+        mode = command.add_mutually_exclusive_group()
+        mode.add_argument("--portable", action="store_true", help="spreadsheet and preview tools only")
+        mode.add_argument("--allow-write", action="store_true", help="include verified PRX creation tools")
     return p
 
 
@@ -55,13 +56,23 @@ def main(argv=None):
     args = parser().parse_args(argv)
     cmd = args.command
     try:
+        if cmd == "tools":
+            from .catalog import definitions
+            print(json.dumps({"tools": definitions(args.allow_write, portable=args.portable)}, indent=2))
+            return 0
         if cmd == "serve":
             from .mcp import serve
-            return serve(args.root, args.allow_write)
+            return serve(args.root, args.allow_write, portable=args.portable)
+        if cmd == "address":
+            result = inspect_address(args.driver, args.raw, args.width, args.offset)
+            print(json.dumps(result, ensure_ascii=False, indent=2))
+            return 0
+
+        from .compose import compose
+        from .native import apply, doctor, export_book
+        from .workflow import compose_preview, demo, preview, summary, verify
         if cmd == "doctor":
             result = doctor()
-        elif cmd == "address":
-            result = inspect_address(args.driver, args.raw, args.width, args.offset)
         elif cmd == "demo":
             result = demo(args.folder, args.zh)
         elif cmd == "export":
@@ -75,14 +86,19 @@ def main(argv=None):
                 result = compose_preview(args.blueprint, args.folder)
             else:
                 result = compose(args.blueprint, args.folder, args.approve)
-        else:
+        elif cmd == "apply":
             result = apply(args.project, args.workbook, args.folder, args.approve)
+        else:
+            raise ValueError("Unknown operation")
         print(json.dumps(summary(result), ensure_ascii=False, indent=2))
         if cmd == "doctor" and args.native_required and not result["native_ready"]:
             return 3
         if result.get("status") in ("blocked", "failed") or result.get("blockers"):
             return 1
         return 0
+    except ModuleNotFoundError:
+        print(json.dumps({"error": "Run install.py and use its virtual environment."}), file=sys.stderr)
+        return 2
     except Exception as exc:
         print(json.dumps(dict(error=str(exc), type=type(exc).__name__), ensure_ascii=False),
               file=sys.stderr)

@@ -4,7 +4,6 @@ from pathlib import Path
 
 from .address import require
 from .files import json_bytes, output
-from .native import native_preview
 from .plan import Row, audit, fixture_readback, plan
 from .report import save_reports
 from .sheet import read_inventory, write_book
@@ -40,6 +39,7 @@ def _table_report(book, observed=None):
 
 def preview(workbook, folder, project=None):
     if project:
+        from .native import native_preview
         report = native_preview(project, workbook)[0]
     else:
         report = _table_report(read_inventory(workbook))

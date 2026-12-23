@@ -7,7 +7,6 @@ import tempfile
 
 from .address import PROFILES, parse, require
 from .files import json_bytes, json_input, output, sha
-from .native import _call, inventory, project_check, snapshot
 from .plan import digest
 
 WORD = {"write": 0, "add": 1, "subtract": 2}
@@ -153,6 +152,7 @@ def blueprint(spec):
 
 
 def compare(plan, data):
+    from .native import inventory, project_check
     project_check(data)
     hw = data["hardware"]
     require(hw["hmi_model"].startswith("GP-4601T") and (hw["width"], hw["height"]) == (800, 600),
@@ -183,6 +183,7 @@ def compose(path, folder=None, approval=None):
     if folder is None and approval is None:
         return plan
     require(folder and approval == plan["approval"], "Provide a new folder and the preview approval")
+    from .native import _call, project_check, snapshot
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     result = dict(plan, status="failed", verification_kind="native_composition", native_verified=False)

@@ -23,6 +23,7 @@ jobs:
     env:
       PYTHONUTF8: '1'
       PIP_DISABLE_PIP_VERSION_CHECK: '1'
+      GUARD_WHEELHOUSE: wheelhouse
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -36,9 +37,15 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/')
         shell: bash
         run: python tools/check_release.py --tag "$GITHUB_REF_NAME"
+      - name: Check tool listings with only the standard library
+        run: python -I -S tools/sync_catalog.py
+      - name: Download the pinned wheels and verify the portable MCPB digest
+        run: |
+          python -m pip download --only-binary=:all: --require-hashes -r requirements.txt -d wheelhouse
+          python -I -S tools/build_mcpb.py wheelhouse
       - name: Install pinned spreadsheet dependencies
         run: |
-          python -m pip install --only-binary=:all: --require-hashes -r requirements.txt
+          python -m pip install --no-index --find-links wheelhouse --only-binary=:all: --require-hashes -r requirements.txt
       - name: Compile x86 adapter without vendor binaries
         if: runner.os == 'Windows'
         shell: pwsh
@@ -51,4 +58,4 @@ jobs:
           python -I guard.py demo output-ci --zh
       - name: Test isolated installer
         if: matrix.python == '3.12'
-        run: python -I install.py
+        run: python -I install.py --wheelhouse wheelhouse

@@ -15,8 +15,11 @@ FILES = {
     "CHANGELOG.md", "CONTRIBUTING.md", "SECURITY.md", "requirements.txt", "guard.cmd",
     "guard.py", "install.cmd", "install.py", "native/4.09.450.json", "native/build.ps1",
     "native/Worker.config", "native/engine/LICENSE", "examples/starter.json", "examples/changes.json",
+    "tools.json", "docs/tools-portable.json", "docs/tools-with-write.json", "portable.py",
+    "manifest.json", "server.json", "docs/portable.md",
     "skills/proface-guard/SKILL.md", "skills/proface-guard/agents/openai.yaml",
     ".github/workflows/ci.yml", ".github/PULL_REQUEST_TEMPLATE.md",
+    "CODE_OF_CONDUCT.md", ".github/ISSUE_TEMPLATE/mcp.md", "docs/mcp.md",
     ".github/ISSUE_TEMPLATE/bug.md", ".github/ISSUE_TEMPLATE/driver.md",
 }
 SOURCE = re.compile(r"(?:(?:proface_guard|tests|tools)/[a-z_0-9]+\.py|"
@@ -35,7 +38,9 @@ PATTERNS = {
     "opaque payload": r"[A-Za-z0-9+/]{400,}={0,2}",
 }
 MANDATORY = FILES | set(ASSETS) | {"proface_guard/__init__.py", "tools/check_release.py",
-                                  "tests/test_native.py", "tools/native_demo.py"}
+                                  "tests/test_native.py", "tools/native_demo.py",
+                                  "proface_guard/catalog.py", "tools/sync_catalog.py",
+                                  "tools/build_mcpb.py", "tools/sample_pack.py", "tests/test_catalog.py"}
 
 
 def git(*args):

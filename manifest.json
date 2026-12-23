@@ -1,0 +1,96 @@
+{
+  "manifest_version": "0.3",
+  "name": "proface-guard-portable",
+  "display_name": "Proface Guard · Offline PLC and Excel review",
+  "version": "0.1.2",
+  "description": "Check PLC addresses and Excel changes for Pro-face GP-Pro EX offline.",
+  "long_description": "Decode Mitsubishi and Modbus addresses, flag overlapping words and compare Guard workbooks. Generate a synthetic tutorial or preview a GP-4601T blueprint. Requires Python 3.11+ and a private local folder. Creates new files in that folder. No PRX access, vendor software, network service or PLC connection.",
+  "author": {
+    "name": "keep-jie",
+    "url": "https://github.com/keep-jie"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/keep-jie/proface-guard.git"
+  },
+  "homepage": "https://github.com/keep-jie/proface-guard",
+  "documentation": "https://github.com/keep-jie/proface-guard/blob/v0.1.2/docs/portable.md",
+  "support": "https://github.com/keep-jie/proface-guard/issues",
+  "license": "MIT",
+  "keywords": [
+    "Pro-face",
+    "GP-Pro EX",
+    "HMI",
+    "PLC",
+    "Mitsubishi",
+    "Modbus",
+    "Excel"
+  ],
+  "compatibility": {
+    "platforms": [
+      "win32",
+      "darwin",
+      "linux"
+    ],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  },
+  "server": {
+    "type": "python",
+    "entry_point": "portable.py",
+    "mcp_config": {
+      "command": "python3",
+      "platform_overrides": {
+        "win32": {
+          "command": "python"
+        }
+      },
+      "args": [
+        "-I",
+        "-S",
+        "-B",
+        "-X",
+        "utf8",
+        "${__dirname}/portable.py",
+        "--root",
+        "${user_config.workspace}"
+      ]
+    }
+  },
+  "user_config": {
+    "workspace": {
+      "type": "directory",
+      "title": "Private local workspace",
+      "description": "Choose an existing, dedicated local folder for input files and new reports.",
+      "required": true
+    }
+  },
+  "tools": [
+    {
+      "name": "guard_doctor",
+      "description": "Show local Python and Excel support. Portable mode never opens PRX files."
+    },
+    {
+      "name": "guard_address",
+      "description": "Check one Mitsubishi or Modbus address against its driver and width. Return radix, decimal value and normalized address without PLC access."
+    },
+    {
+      "name": "guard_demo",
+      "description": "Create three sample workbooks and HTML/JSON reports in a new folder. Includes a deliberate D220/D221 overlap and an invalid FX X8. No PRX required."
+    },
+    {
+      "name": "guard_preview",
+      "description": "Check inventory integrity, radix, widths and overlaps. Save report.html and report.json in a new folder. Spreadsheet checks only."
+    },
+    {
+      "name": "guard_verify",
+      "description": "Compare two Guard workbooks and save HTML/JSON reports. Check inventory_integrity and mismatches. A spreadsheet match always has native_verified=false."
+    },
+    {
+      "name": "guard_blueprint",
+      "description": "Validate a JSON screen design offline. Save expected controls and geometry in composition-preview.json in a new folder. No PRX is created."
+    }
+  ],
+  "tools_generated": false
+}

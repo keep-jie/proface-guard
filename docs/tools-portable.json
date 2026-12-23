@@ -1,0 +1,210 @@
+{
+  "tools": [
+    {
+      "name": "guard_doctor",
+      "title": "Check Proface Guard installation",
+      "description": "Show local Python and Excel support. Portable mode never opens PRX files.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {},
+        "required": []
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_address",
+      "title": "Decode a PLC address offline",
+      "description": "Check one Mitsubishi or Modbus address against its driver and width. Return radix, decimal value and normalized address without PLC access.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "driver": {
+            "type": "string",
+            "enum": [
+              "MIT_QETH",
+              "MIT_SLMP",
+              "MITFXETH",
+              "MOD_GRE",
+              "MOD_TCPM"
+            ],
+            "description": "GP-Pro EX driver ID. Mitsubishi X/Y use hex on Q/SLMP and octal on FX."
+          },
+          "raw": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 90,
+            "description": "Include the device name, e.g. [PLC1]X10 or [PLC3]400001."
+          },
+          "width": {
+            "type": "integer",
+            "enum": [
+              1,
+              16,
+              32
+            ],
+            "description": "Field width in bits. A 32-bit value occupies two words."
+          },
+          "offset": {
+            "type": "integer",
+            "description": "Optional signed displacement in decimal device numbers."
+          }
+        },
+        "required": [
+          "driver",
+          "raw",
+          "width"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_demo",
+      "title": "Generate a synthetic Excel tutorial",
+      "description": "Create three sample workbooks and HTML/JSON reports in a new folder. Includes a deliberate D220/D221 overlap and an invalid FX X8. No PRX required.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "New output folder. Choose a different name for each run. Relative to the private workspace. No links or parent paths."
+          },
+          "zh": {
+            "type": "boolean",
+            "default": false,
+            "description": "Use Chinese Excel column headings."
+          }
+        },
+        "required": [
+          "folder"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_preview",
+      "title": "Preview Excel edits and address conflicts",
+      "description": "Check inventory integrity, radix, widths and overlaps. Save report.html and report.json in a new folder. Spreadsheet checks only.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workbook": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Planned Guard .xlsx. Keep original fields in A-F. Edit only column G. Relative to the private workspace. No links or parent paths."
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "New output folder. Choose a different name for each run. Relative to the private workspace. No links or parent paths."
+          }
+        },
+        "required": [
+          "workbook",
+          "folder"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_verify",
+      "title": "Compare planned and observed spreadsheets",
+      "description": "Compare two Guard workbooks and save HTML/JSON reports. Check inventory_integrity and mismatches. A spreadsheet match always has native_verified=false.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workbook": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Planned Guard .xlsx. Keep original fields in A-F. Edit only column G. Relative to the private workspace. No links or parent paths."
+          },
+          "observed": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Observed .xlsx with actual values in F and G left blank. Relative to the private workspace. No links or parent paths."
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "New output folder. Choose a different name for each run. Relative to the private workspace. No links or parent paths."
+          }
+        },
+        "required": [
+          "workbook",
+          "observed",
+          "folder"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_blueprint",
+      "title": "Preview a GP-4601T screen blueprint",
+      "description": "Validate a JSON screen design offline. Save expected controls and geometry in composition-preview.json in a new folder. No PRX is created.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "blueprint": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "GP-4601T JSON blueprint in the format of examples/starter.json. Relative to the private workspace. No links or parent paths."
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "New output folder. Choose a different name for each run. Relative to the private workspace. No links or parent paths."
+          }
+        },
+        "required": [
+          "blueprint",
+          "folder"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    }
+  ]
+}

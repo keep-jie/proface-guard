@@ -1,4 +1,4 @@
 interface:
   display_name: "Proface Guard"
-  short_description: "Check Excel inventory and distinguish PRX read-back"
+  short_description: "Review Pro-face PLC addresses, Excel conflicts and PRX copies"
   default_prompt: "Use $proface-guard to check my offline GP-Pro EX point table, flag missing rows or changed old values, and explain whether a PRX was reopened."

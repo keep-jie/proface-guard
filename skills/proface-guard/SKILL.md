@@ -3,9 +3,13 @@ name: proface-guard
 description: Review and change Pro-face GP-Pro EX projects offline with Proface Guard. Use for saved PRX, Excel point tables, driver-specific radix and overlap checks, direct labels, two-state lamps, word switches, GP-4601T starter blueprints and verified project copies. 用于普洛菲斯触摸屏点表改址、中文改名、Excel 缺行和旧值检查、设备名大小写匹配、进制与双字冲突检查、区分表格比对与工程回读。
 ---
 
-# Proface Guard v0.1.1
+# Proface Guard v0.1.2
 
 Use the installed `guard_*` MCP tools or the equivalent `guard.cmd` / `python guard.py` commands. Use the user's language. Keep local engineering data private.
+
+## Identify the installed tools
+
+Check the active MCP tool list. For v0.1.2, `guard_doctor.mode` identifies the mode. Portable has six tools and omits PRX access, including the `project` argument of `guard_preview`. Default adds `guard_export` and project-backed previews. Only `allow-write` also exposes `guard_apply` and `guard_compose`. All three modes can create files. Never enable a wider mode just to complete a request. The CLI `guard.py tools` prints schemas without changing permissions.
 
 ## Choose the operation
 

@@ -1,22 +1,56 @@
-# Proface Guard
+# Proface Guard · Pro-face 触摸屏点表检查与 MCP Server
 
 [![CI](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-087D72)](LICENSE)
-[English](README.en.md) · [下载 v0.1.1](https://github.com/keep-jie/proface-guard/releases/tag/v0.1.1) · [v0.1.0 流程演示 · 47 秒](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
+[English](README.en.md) · [下载 v0.1.2](https://github.com/keep-jie/proface-guard/releases/tag/v0.1.2) · [工具清单](tools.json) · [47 秒流程演示 · v0.1.0](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
 
-**用 Excel 批量改 Pro-face 触摸屏地址和文字，先看差异，再把新工程重开核对。** 可用命令行，也可以接入支持 MCP 的本地助手。
+**在 Excel 里批量修改 GP-Pro EX 的 PLC 地址和文字，提前找出冲突。** 支持命令行、本地 MCP（Model Context Protocol）和 Codex Skill。点表检查无需安装 GP-Pro EX。兼容的 Windows 环境还可以生成 PRX 副本，重开后逐项核对。全程离线处理，不连接 PLC 或触摸屏。
 
-假设一个 32 位计数值从 D100 改到 D220，另一个 16 位参数改到 D221。两个起始地址不同，但计数值已经占用了 D221。Guard 会标红两行，保留原工程，等你修正后再生成副本。
+**为什么 D220 和 D221 也会冲突？** 一个 32 位计数值从 D100 改到 D220，会同时占用 D220 和 D221。如果另一个 16 位参数也改到 D221，Guard 会标出两行，阻止这批修改。下图的第三处错误来自 FX 的八进制输入 X8。
 
-![虚构点表演示，双字重叠和 FX 的 X8 输入被拦截](docs/demo.png)
+| 你想做什么 | 从这里开始 | 需要什么 |
+| --- | --- | --- |
+| 直接看效果 | [下载虚构点表和三份示例报告](https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/proface-guard-samples-v0.1.2.zip)，解压后打开 `blocked/report.html` | 浏览器 |
+| 让助手检查点表 | [安装便携 MCPB](docs/portable.md)，试用 6 个工具 | 支持 Python 扩展的 MCPB 客户端和 Python 3.11+ |
+| 用 Codex 或处理 PRX | [下载完整 ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/proface-guard-v0.1.2.zip)，查看[安装说明](docs/setup.md) | Python 3.11+，PRX 另需 GP-Pro EX 4.09.450 |
 
-## v0.1.1 改了什么
+![离线检查报告示例，双字重叠的两个字段和 FX 的 X8 一起被拦截](docs/demo.png)
 
-- **检查删行和旧值改动。** 新导出的表会核对记录数与 A–F 列。可以整行排序并在 G 列填新值。旧版表格仍能读取，无清单时会提示“完整性未知”。
-- **按工程设备名解析地址。** 例如把 G 列的 `[plc1]D212` 匹配到唯一的 `PLC1`，再由工程驱动验证。真正换 PLC 仍会拦截。
-- **区分表格比对与工程回读。** “表格相符”只说明对照表所列值一致。自动化调用还要核对 `verification_kind` 和 `native_verified`。[查看结果字段和兼容说明](docs/reference.md#review-results)
+## 先试一次地址解析
 
-## 两分钟试用
+解压完整 ZIP，在含有 `guard.py` 的目录运行。下面三条命令只需要 Python 标准库，无需安装依赖或提供项目。Windows 可用 `py -3` 替换 `python`，macOS 和 Linux 可用 `python3`。
+
+~~~powershell
+python -I guard.py address MIT_SLMP "[PLC1]X10" 1
+python -I guard.py address MITFXETH "[PLC1]X10" 1
+python -I guard.py tools
+~~~
+
+同样的 `X10`，SLMP 按十六进制解析，`decimal` 为 **16**。FX 按八进制解析，结果是 **8**。最后一条命令输出默认的 `tools/list` 结果。查看清单不会启动服务或修改配置。
+
+## MCP Tools
+
+已有 Codex CLI 时，在 Windows 运行 `.\install.cmd --codex`，重启客户端后可以直接试下面这句话。其他客户端见[本地 stdio 配置](docs/setup.md#codex)。
+
+> 请用 $proface-guard 检查环境，在新目录 trial 生成中文示例。解释 D221 和 X8 为什么被拦截，告诉我哪几格需要改。只使用模拟数据。
+
+| 工具名 | 能做什么 | 会产生什么 |
+| --- | --- | --- |
+| `guard_doctor` | 查看版本、运行模式和原生支持 | 仅返回状态 |
+| `guard_address` | 按驱动和位宽解析三菱或 Modbus 地址 | 仅返回进制、规范地址等结果 |
+| `guard_demo` | 生成含冲突和修正结果的虚构点表 | 新 Excel 文件和报告目录 |
+| `guard_preview` | 检查删行、旧值、进制、保留项和地址重叠 | 新 HTML 和 JSON 报告 |
+| `guard_verify` | 对比计划表与对照表 | 新报告，表格相符时 `native_verified` 仍为 `false` |
+| `guard_blueprint` | 预览 GP-4601T 蓝图中的部件和布局 | 新 JSON 预览文件 |
+| `guard_export` | 从可信 PRX 副本提取可识别的字段，需要原生环境 | 新 Excel 清单 |
+| `guard_apply` | 按已复核的工程预览修改副本，再重开核对 | 新 PRX 和报告，仅显式启用后可用 |
+| `guard_compose` | 根据已复核的蓝图创建工程并重开核对 | 新 PRX 和核验记录，仅显式启用后可用 |
+
+[便携版 6 项](docs/tools-portable.json)只提供前六项，无法打开 PRX。[默认版 7 项](tools.json)增加工程导出和带原工程的预览。[显式开启的 9 项](docs/tools-with-write.json)需在服务端添加 `--allow-write`。各模式都能创建本地文件。路径相对于私有工作目录，输出必须使用新名称。预览摘要用于检查计划是否变化，人工确认仍需单独完成。
+
+v0.1.2 在每次 CI 中核对公开清单和真实 stdio 返回。可查阅[工具参数与调用示例](docs/mcp.md)、[扩展清单](manifest.json)和[便携包元数据](server.json)。使用前请核对[发布文件哈希](https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/SHA256SUMS.txt)和客户端的数据发送设置。
+
+## 生成自己的第一份检查报告
 
 需要 Python 3.11 或更高版本，已测试 3.11–3.13。把源码解压到可写目录，默认首次安装会下载三个固定哈希的 Python 依赖。Windows 可双击 `install.cmd`，也可以在仓库根目录用 PowerShell 运行以下命令。
 
@@ -79,9 +113,10 @@ Start-Process .\checked-01\report.html
 
 **边界**　Excel 导入使用标准模板。任意客户表或截图须先明确映射。复杂组合、脚本、共用文本表、间接地址、未支持的驱动和多态控件不能按普通槽位自动处理。冲突检查仅覆盖成功列入清单的字段。只有工程回读结果中的 `native_verified=true` 表示已完成原生核验。实际投用还需另行验收。
 
-## 接入助手与参与维护
+## 参与维护
 
-- `.\install.cmd --codex` 可选安装统一 [Skill](skills/proface-guard/SKILL.md) 和本地 MCP。默认提供 7 个工具，可生成本地 Excel 和报告。另有 2 个需要显式启用的工程创建工具。
+如果 Guard 帮你发现过一次错址，欢迎给仓库点 Star。想让下一版支持你的驱动，可以提供一条虚构地址、驱动代号、位宽和预期结果。[查看 Codex Skill](skills/proface-guard/SKILL.md) · [反馈 MCP 接入问题](https://github.com/keep-jie/proface-guard/issues/new?template=mcp.md)
+
 - [环境与 MCP 配置](docs/setup.md) · [驱动、Excel 和验收细则](docs/reference.md) · [测试与贡献](CONTRIBUTING.md) · [更新记录](CHANGELOG.md) · [安全与隐私](SECURITY.md)
 - 反馈请用[虚构复现用例](https://github.com/keep-jie/proface-guard/issues/new/choose)。请勿上传真实工程、点表、报告或软件组件。
 

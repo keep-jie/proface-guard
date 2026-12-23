@@ -4,56 +4,25 @@ from __future__ import annotations
 import json
 from pathlib import Path, PureWindowsPath
 import re
+import stat
 import sys
 
 from . import __version__
-from .address import inspect_address, PROFILES, require
-from .compose import compose
-from .native import apply, doctor, export_book
-from .workflow import compose_preview, demo, preview, summary, verify
+from .address import inspect_address, require
+from .catalog import PATH_FIELDS, definitions
 
 PROTOCOL = "2025-06-18"
 LIMIT = 64 * 1024
-PATH = {"type": "string", "minLength": 1, "maxLength": 512,
-        "description": "Relative path under the server root. Outputs must be new."}
-APPROVAL = {"type": "string", "pattern": "^[0-9a-f]{64}$",
-            "description": "Digest from a reviewed preview of this exact operation."}
-ZH = {"type": "boolean", "description": "Use Chinese column headers."}
 
 
-def definitions(write=False):
-    tools = []
-
-    def add(name, note, props, optional=(), read=False):
-        schema = dict(type="object", additionalProperties=False, properties=props,
-                      required=[k for k in props if k not in optional])
-        tools.append(dict(name="guard_" + name, description=note, inputSchema=schema,
-                          annotations=dict(readOnlyHint=read, destructiveHint=False,
-                                           idempotentHint=read, openWorldHint=False)))
-
-    add("doctor", "Check offline spreadsheet and optional native support.", {}, read=True)
-    add("address", "Inspect a PLC address with an explicit driver. Does not connect to a PLC.",
-        {"driver": {"type": "string", "enum": list(PROFILES)},
-         "raw": {"type": "string", "maxLength": 90, "description": "Example [PLC1]X10"},
-         "width": {"type": "integer", "enum": [1, 16, 32]},
-         "offset": {"type": "integer", "description": "Decimal displacement in device numbers"}},
-        ["offset"], read=True)
-    add("demo", "Generate synthetic Excel examples and HTML comparisons. No native files.",
-        dict(folder=PATH, zh=ZH), ["zh"])
-    add("export", "Export supported fields from a saved, local PRX into a new review workbook.",
-        dict(project=PATH, workbook=PATH, zh=ZH), ["zh"])
-    add("preview", "Check inventory_integrity and edits. Pass project for the digest required by apply.",
-        dict(workbook=PATH, folder=PATH, project=PATH), ["project"])
-    add("verify", "Compare two tables. Inspect inventory_integrity. A table match always has native_verified=false.",
-        dict(workbook=PATH, observed=PATH, folder=PATH))
-    add("blueprint", "Review a synthetic GP-4601T blueprint. Save expected read-back as JSON.",
-        dict(blueprint=PATH, folder=PATH))
-    if write:
-        add("apply", "After user review, create a fresh verified PRX copy. Never transfer to a device.",
-            dict(project=PATH, workbook=PATH, folder=PATH, approval=APPROVAL))
-        add("compose", "After user review, build and reopen a new PRX from the exact approved blueprint.",
-            dict(blueprint=PATH, folder=PATH, approval=APPROVAL))
-    return tools
+def instructions(write, portable):
+    mode = ("Portable edition. Spreadsheet and blueprint reviews only. No PRX access." if portable else
+            "PRX creation enabled. Require human review of the exact plan before creating a copy." if write else
+            "Default edition. Can read saved PRX copies with native support. PRX creation disabled.")
+    return ("Offline Pro-face GP-Pro EX and PLC address review. " + mode +
+            " Start with guard_doctor. Use only relative paths inside the private workspace. "
+            "Reports and workbooks require new outputs. A spreadsheet match cannot verify a PRX. "
+            "No connection to a PLC or panel.")
 
 
 def workspace(root):
@@ -62,6 +31,16 @@ def workspace(root):
     path = path.resolve(strict=True)
     require(path != path.parent and not str(path).startswith("\\\\"), "Choose a dedicated folder")
     return path
+
+
+def _link(path):
+    # Python 3.11 on Windows lacks Path.is_junction(). Reject reparse points too.
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    return stat.S_ISLNK(info.st_mode) or bool(getattr(info, "st_file_attributes", 0)
+                                             & stat.FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def relative(root, value):
@@ -75,14 +54,13 @@ def relative(root, value):
                 and not re.fullmatch(r"(con|aux|prn|nul|com[1-9]|lpt[1-9])(\..*)?", part, re.I),
                 "Unsafe path component")
         path /= part
-        require(not path.is_symlink() and not getattr(path, "is_junction", lambda: False)(),
-                "Links are not allowed")
+        require(not _link(path), "Links are not allowed")
     require(path.resolve().is_relative_to(root), "Outside workspace")
     return path
 
 
-def invoke(name, args, root, write=False):
-    tools = {t["name"]: t["inputSchema"] for t in definitions(write)}
+def invoke(name, args, root, write=False, *, portable=False):
+    tools = {t["name"]: t["inputSchema"] for t in definitions(write, portable=portable)}
     require(isinstance(name, str) and name in tools, "Tool unavailable in this server mode")
     schema = tools[name]
     require(type(args) is dict and set(schema["required"]) <= args.keys() <= schema["properties"].keys(),
@@ -98,15 +76,24 @@ def invoke(name, args, root, write=False):
             require(1 <= len(value) <= prop.get("maxLength", 512), f"Invalid {key} length")
             if "pattern" in prop:
                 require(re.fullmatch(prop["pattern"], value), f"Invalid {key}")
-        values[key] = relative(root, value) if prop is PATH else value
+        values[key] = relative(root, value) if key in PATH_FIELDS else value
     v = values
+    if name == "guard_address":
+        return inspect_address(**v)
+
+    from .workflow import compose_preview, demo, preview, summary, verify
     if name == "guard_doctor":
-        result = doctor()
-    elif name == "guard_address":
-        result = inspect_address(**v)
+        if portable:
+            from .sheet import spreadsheet_info
+            result = dict(spreadsheet_info(), native_ready=False, issues=["Portable mode excludes PRX access"])
+        else:
+            from .native import doctor
+            result = doctor()
+        result["mode"] = "portable" if portable else "allow-write" if write else "default"
     elif name == "guard_demo":
         result = demo(v["folder"], v.get("zh", False))
     elif name == "guard_export":
+        from .native import export_book
         result = export_book(v["project"], v["workbook"], v.get("zh", False))
     elif name == "guard_preview":
         result = preview(**v)
@@ -115,8 +102,10 @@ def invoke(name, args, root, write=False):
     elif name == "guard_blueprint":
         result = compose_preview(v["blueprint"], v["folder"])
     elif name == "guard_apply":
+        from .native import apply
         result = apply(**v)
     elif name == "guard_compose":
+        from .compose import compose
         result = compose(v["blueprint"], v["folder"], v["approval"])
     else:
         raise ValueError("Unknown tool")
@@ -132,9 +121,11 @@ def failure(rid, code, message):
 
 
 class Server:
-    def __init__(self, root, write=False):
+    def __init__(self, root, write=False, *, portable=False):
+        require(not (write and portable), "Portable mode cannot create PRX files")
         self.root = workspace(root)
         self.write = write
+        self.portable = portable
         self.initialized = False
 
     def request(self, req):
@@ -151,23 +142,28 @@ class Server:
         if method == "initialize":
             self.initialized = True
             result = dict(protocolVersion=PROTOCOL, capabilities=dict(tools={"listChanged": False}),
-                          serverInfo=dict(name="proface-guard", version=__version__),
-                          instructions="Use relative paths. Inspect local reports with the user before PRX creation.")
+                          serverInfo=dict(name="proface-guard", version=__version__,
+                                          title="Proface Guard Portable" if self.portable else "Proface Guard"),
+                          instructions=instructions(self.write, self.portable))
         elif method == "ping":
             result = {}
         elif not self.initialized:
             return failure(rid, -32002, "Initialize first")
         elif method == "tools/list":
-            result = {"tools": definitions(self.write)}
+            result = {"tools": definitions(self.write, portable=self.portable)}
         elif method == "tools/call":
-            if params.get("name") not in [t["name"] for t in definitions(self.write)]:
+            available = definitions(self.write, portable=self.portable)
+            if params.get("name") not in [t["name"] for t in available]:
                 return failure(rid, -32602, "Tool not available")
             try:
-                data = invoke(params["name"], params.get("arguments", {}), self.root, self.write)
+                data = invoke(params["name"], params.get("arguments", {}), self.root, self.write,
+                              portable=self.portable)
                 error = data.get("status") in ("failed", "blocked") or bool(data.get("blockers_count"))
             except Exception as exc:
                 # Don't expose traces or absolute workspace paths via the protocol.
                 reason = str(exc).replace(str(self.root), "<workspace>")[:480]
+                if isinstance(exc, ModuleNotFoundError):
+                    reason = "Missing components. Use the installed virtual environment or a complete MCPB."
                 if isinstance(exc, OSError):
                     reason = "Check that inputs exist, outputs are new and local storage is available."
                 data = {"error": reason, "type": type(exc).__name__}
@@ -179,8 +175,8 @@ class Server:
         return dict(jsonrpc="2.0", id=rid, result=result)
 
 
-def serve(root, write=False):
-    server = Server(root, write)
+def serve(root, write=False, *, portable=False):
+    server = Server(root, write, portable=portable)
     stream = sys.stdin.buffer
     while line := stream.readline(LIMIT + 1):
         if len(line) > LIMIT:

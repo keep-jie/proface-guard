@@ -1,5 +1,13 @@
 # Changelog / 版本记录
 
+## v0.1.2 · 2026-12-23
+
+- 公开每个 MCP 工具的完整名称、参数、用途和文件写入范围。新增 `guard.py tools`，查看清单和解析单个地址只需 Python 标准库。
+- 完整安装默认仍为 7 项工具。显式开启工程创建后有 9 项。新增 6 项工具的便携 MCPB，不含原生适配器，不能打开或生成 PRX。
+- 新增可直接查看的虚构 Excel 点表、HTML 和 JSON 示例包。更新中英文上手文档和 Codex Skill，说明表格比对与工程回读的区别。
+- Windows workspace checks reject reparse points on Python 3.11 as well as newer versions. The CLI and all three MCP catalogs share one definition. CI compares the catalogs to live stdio, rebuilds the portable bundle from pinned wheels and exercises the extracted extension.
+- New portable MCPB and sample ZIP downloads. The full installation retains the original CLI, tool names, argument names, workbook format and default PRX creation restrictions. `guard_doctor` reports the MCP mode. No controller or panel transport is included.
+
 ## v0.1.1 · 2026-12-18
 
 - 新点表校验 A–F 列和记录数，表格比对分别检查两侧。旧表仍可读，完整性未知时会提示。Excel 打印设置和 WPS 的空目录记录不会再触发误报。
