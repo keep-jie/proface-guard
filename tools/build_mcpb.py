@@ -14,7 +14,8 @@ from proface_guard.files import json_bytes
 from tools.sync_catalog import catalogs, REPO
 
 NAME = f"proface-guard-portable-v{__version__}.mcpb"
-MODULES = ("__init__", "address", "catalog", "compose", "files", "mcp", "plan", "report", "sheet", "workflow")
+MODULES = ("__init__", "address", "bulk", "catalog", "compose", "diagnostics", "files", "mapping",
+           "mcp", "plan", "report", "sheet", "workflow")
 FILES = ("portable.py", "manifest.json", "LICENSE", "NOTICE.md", "SECURITY.md", "requirements.txt",
          "docs/tools-portable.json", "docs/portable.md", "examples/starter.json")
 WHEELS = {"defusedxml", "et_xmlfile", "openpyxl"}
@@ -79,7 +80,7 @@ def metadata(digest):
         "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
         "name": "io.github.keep-jie/proface-guard",
         "title": "Proface Guard Portable",
-        "description": "Offline Pro-face HMI review for PLC addresses, Excel overlaps and GP-4601T blueprints.",
+        "description": "Draft PLC address and label changes, import Excel maps and flag HMI conflicts offline.",
         "version": __version__,
         "repository": {"url": REPO, "source": "github"},
         "websiteUrl": REPO + "/blob/v" + __version__ + "/docs/portable.md",

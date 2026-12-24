@@ -214,6 +214,21 @@ namespace ProfaceGppro.Worker
             }
         }
         private readonly Dictionary<string,object> _flat = new Dictionary<string,object>();
+        private string PictureName(object p, int state)
+        {
+            try
+            {
+                var picture = _ctx.GetProp(p, 2, 21 + state);
+                if (!_ctx.AleType.IsInstanceOfType(picture)) return null;
+                var manager = _ctx.GetAddrMgrM.Invoke(p, new object[] { Enum.Parse(_ctx.Bh1Type, "PartsPicture") });
+                var name = _ctx.BaseAsm.GetType("bh7").GetMethods(GpProContext.All).Single(m =>
+                    m.Name == "a" && m.ReturnType == typeof(string) && m.GetParameters().Length == 1 &&
+                    m.GetParameters()[0].ParameterType == _ctx.AleType);
+                return name.Invoke(manager, new[] { picture }) as string;
+            }
+            catch { return null; }
+        }
+
         private void UseColorPicture(object p, bool isLamp, int states)
         {
             var all = GpProContext.All;
@@ -622,6 +637,8 @@ namespace ProfaceGppro.Worker
                     int states = _ctx.ReadBoolProp(p, 2, 310) == true ? 2 : 1;
                     for (int st = 0; st < states; st++)
                     {
+                        var graphic = PictureName(p, st);
+                        if (!String.IsNullOrEmpty(graphic)) item["artwork_" + st] = graphic;
                         var fill = _ctx.ReadColorProp(p, 2, 841 + st * 8, 0);
                         var border = _ctx.ReadColorProp(p, 2, 844 + st * 8, 0);
                         if (fill.HasValue) item["fill_" + st] = JsonUtil.FormatColor(fill.Value);

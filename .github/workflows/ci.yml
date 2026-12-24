@@ -56,6 +56,9 @@ jobs:
         run: |
           python -I guard.py doctor
           python -I guard.py demo output-ci --zh
+          python -I guard.py import-map output-ci/inventory.xlsx output-ci/address-map.xlsx batch-ci --zh
+          python -I guard.py consistency-check batch-ci/draft.xlsx output-ci/address-map.xlsx
+          python -I guard.py report batch-ci/report.json --view changes --limit 1
       - name: Test isolated installer
         if: matrix.python == '3.12'
         run: python -I install.py --wheelhouse wheelhouse

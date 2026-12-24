@@ -7,6 +7,7 @@ import tempfile
 
 from .address import PROFILES, parse, require
 from .files import json_bytes, json_input, output, sha
+from .diagnostics import label_estimate
 from .plan import digest
 
 WORD = {"write": 0, "add": 1, "subtract": 2}
@@ -128,6 +129,13 @@ def _expected(driver, part):
     return expected
 
 
+def numeric_size(digits, width, height):
+    """Measured default decimal display grid for the pinned GP-4601T starter."""
+    cell = 8 * digits
+    step = 8 if height <= 64 else 16
+    return cell * min(8, max(1, width // cell)), min(128, height // step * step)
+
+
 def blueprint(spec):
     _keys(spec, {"driver", "screens"})
     driver = spec["driver"]
@@ -146,8 +154,23 @@ def blueprint(spec):
         expected.append(dict(screen=num, title=_label(page["title"], 24), screen_type="Base",
                              parts=[_expected(driver, p) for p in parts]))
     require(1 in seen, "Include initial screen 1")
-    return dict(status="preview", schema=1, driver=driver, model="GP-4601T",
-                approval=digest({"compose_v1": spec}), pages=expected,
+    errors, warnings = [], []
+    for screen in expected:
+        for index, part in enumerate(screen["parts"]):
+            where = f"B{screen['screen']} #{index}"
+            if part["type"] == "data_display":
+                width, height = part["width"], part["height"]
+                w, h = numeric_size(part["digits"], width, height)
+                if (w, h) != (width, height):
+                    errors.append(f"{where} 数显尺寸 / display grid {width}×{height} → {w}×{h} px. "
+                                  "请确认蓝图尺寸 / adjust blueprint first")
+            for i, label in enumerate(part.get("labels", [])):
+                w, h = label_estimate(label)
+                if w > part["width"] or h > part["height"]:
+                    warnings.append(f"{where} label {i} 估算 / estimated {w}×{h} px")
+    return dict(status="blocked" if errors else "preview", schema=2, driver=driver, model="GP-4601T",
+                approval=digest({"compose_v2": spec}) if not errors else None, pages=expected,
+                errors=errors, layout_warnings=warnings, batch_errors=len(errors),
                 count=sum(len(p["parts"]) for p in expected))
 
 
@@ -182,6 +205,7 @@ def compose(path, folder=None, approval=None):
     plan = blueprint(spec)
     if folder is None and approval is None:
         return plan
+    require(plan["status"] == "preview", "Blueprint blocked. Correct display sizes before creation.")
     require(folder and approval == plan["approval"], "Provide a new folder and the preview approval")
     from .native import _call, project_check, snapshot
     folder = Path(folder)

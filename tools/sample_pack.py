@@ -14,7 +14,7 @@ from proface_guard.files import json_input, output
 from proface_guard.workflow import demo
 
 NAME = f"proface-guard-samples-v{__version__}.zip"
-BOOKS = ("conflicts.xlsx", "changes.xlsx", "sample-readback.xlsx")
+BOOKS = ("conflicts.xlsx", "changes.xlsx", "sample-readback.xlsx", "inventory.xlsx", "address-map.xlsx")
 REPORTS = ("blocked", "preview", "comparison")
 START = f"""Proface Guard v{__version__}  |  Offline tutorial  |  虚构点表示例
 
@@ -27,6 +27,11 @@ comparison/report.html 比较两份表。这里的回读值是模拟的，没有
 G6 改成 [PLC2]X10。保留其余行。保存后用 guard_preview 生成新报告。
 现有 HTML 为静态结果，编辑表格后不会自动更新。
 
+练习批量导入。用 guard_import_map 把 address-map.xlsx 匹配到 inventory.xlsx，
+生成两处地址修改。用 guard_consistency_check 对照草案和原点表。
+也可以用 guard_bulk_plan 对 inventory.xlsx 运行以下规则，得到两处改址和一处改名。
+{{"node":"PLC1","offsets":{{"D":120}},"replacements":{{"OK":"Ready"}}}}
+
 Extract first. Open blocked/report.html in a browser.
 Rows 2 and 3 both use D221. Row 6 contains X8, invalid in FX octal.
 Open preview/report.html for the corrected six edits and one retained field.
@@ -36,6 +41,11 @@ No GP-Pro EX project has been opened or verified.
 Try editing a copy of conflicts.xlsx. In Changes, set G3 to [PLC1]D230 and
 G6 to [PLC2]X10. Save and run guard_preview to create a new report.
 The supplied HTML files are static snapshots.
+
+Run guard_import_map with inventory.xlsx and address-map.xlsx for two edits.
+Check draft.xlsx against address-map.xlsx using guard_consistency_check.
+Or run guard_bulk_plan on inventory.xlsx with the JSON rules above for three edits.
+Use a new output directory for each run.
 
 https://github.com/keep-jie/proface-guard
 """

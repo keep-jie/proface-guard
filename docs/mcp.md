@@ -6,13 +6,13 @@ Proface Guard implements local [MCP tools over stdio](https://modelcontextprotoc
 
 | 模式 / Mode | Server arguments after `serve --root <workspace>` | Catalog | PRX |
 | --- | --- | --- | --- |
-| 便携 / Portable | `--portable` | [6 tools](tools-portable.json) | None |
-| 默认 / Default | No extra arguments | [7 tools](../tools.json) | Read a trusted saved copy with native support |
-| 显式启用 / Opt-in | `--allow-write` | [9 tools](tools-with-write.json) | Also create a new, verified copy after review |
+| 便携 / Portable | `--portable` | [10 tools](tools-portable.json) | None |
+| 默认 / Default | No extra arguments | [13 tools](../tools.json) | Read a trusted saved copy with native support |
+| 显式启用 / Opt-in | `--allow-write` | [16 tools](tools-with-write.json) | Also create a new, verified copy after review |
 
-`guard_doctor` 和 `guard_address` 只返回信息。其他工具会在工作目录中新增文件或目录。便携版不能接收 `project` 参数。默认版不能生成 PRX。兼容的 Windows 原生环境仍是导出和工程核验的前提。服务不会连接设备或开放网络端口。请确认客户端会将哪些信息发送给模型。
+`guard_doctor`、`guard_address`、`guard_consistency_check` 和 `guard_report` 只返回信息。其他工具会在工作目录中新增文件或目录。便携版不能接收 `project` 参数。默认版不能生成 PRX。兼容的 Windows 原生环境仍是导出和工程核验的前提。服务不会连接设备或开放网络端口。请确认客户端会将哪些信息发送给模型。
 
-Only `guard_doctor` and `guard_address` are marked read-only. All other tools can create files. Use a private workspace, supply relative paths and choose fresh outputs. A model may send arguments and results to its provider. Keep production data out of issue reports.
+`guard_doctor`, `guard_address`, `guard_consistency_check` and `guard_report` are marked read-only. All other tools can create files. Use a private workspace, supply relative paths and choose fresh outputs. A model may send arguments and results to its provider. Keep production data out of issue reports.
 
 ## 核对公开清单 / Inspect the catalog
 
@@ -24,7 +24,7 @@ python -I guard.py tools --allow-write
 
 以上命令只打印清单并退出，不更改服务权限。工具名、参数、必填项与操作提示见 [Python 定义](../proface_guard/catalog.py)。默认模式在有原生支持时仍可导出工程清单。运行时请先查 `guard_doctor.mode` 和 `native_ready`。
 
-The three commands print schemas without starting a server. For the MCPB distribution, [manifest.json](../manifest.json) declares the six portable tools and startup arguments. [server.json](../server.json) describes that exact download and its SHA-256. Publishing metadata here makes no claim of inclusion in any registry or third-party certification.
+The three commands print schemas without starting a server. For the MCPB distribution, [manifest.json](../manifest.json) declares the ten portable tools and startup arguments. [server.json](../server.json) describes that exact download and its SHA-256. Publishing metadata here makes no claim of inclusion in any registry or third-party certification.
 
 ## 一次本地会话 / Local session
 
@@ -58,6 +58,19 @@ Send one JSON object per line. Wait for the initialization reply before sending 
 Read `result.structuredContent` or parse the identical JSON in `result.content[0].text`. Handle protocol errors and `isError` before using any result. A blocked preview can still write reports. Preserve those files, fix the plan and preview into a new directory.
 
 第 6 条请求故意触发拦截。打开报告查看 D220、D221 的双字重叠和 FX 的 X8。第 7 条只比对虚构表格。看到 `status=verified` 时仍需核对 `verification_kind` 与 `native_verified`。
+
+## 批量操作 / Batch editing
+
+运行上面的 `guard_demo` 后，用它返回的两份表练习。See [batch examples](batch.md) for the three map formats, conflict policy, precise selectors and independent checks. Use one argument object per call.
+
+| Tool | Example arguments | Expected result |
+| --- | --- | --- |
+| `guard_import_map` | `{"workbook":"trial/inventory.xlsx","mapping":"trial/address-map.xlsx","folder":"via-map"}` | 2 address edits |
+| `guard_bulk_plan` | `{"workbook":"trial/inventory.xlsx","folder":"via-rules","rules":{"node":"PLC1","offsets":{"D":120},"replacements":{"OK":"Ready"}}}` | 2 addresses and 1 caption |
+| `guard_consistency_check` | `{"workbook":"via-rules/draft.xlsx","reference":"trial/address-map.xlsx"}` | 2 fields covered. The caption is outside the reference. |
+| `guard_report` | `{"report":"via-map/report.json","view":"changes","limit":1}` | G2 and `next_offset=1` |
+
+`guard_parts` exports a separate Parts workbook. Use `guard_part_edit` with that workbook or an explicit `edits` array. Only `guard_part_apply` writes those properties. A prior approval for addresses cannot authorize a property change. For `needs_review=true`, inspect related rows before setting `acknowledge_review=true`. Blocking errors cannot be acknowledged away.
 
 ## 工程操作 / Native review
 

@@ -15,12 +15,18 @@ PROTOCOL = "2025-06-18"
 LIMIT = 64 * 1024
 
 
+def _mode(write, portable):
+    return "portable" if portable else "allow-write" if write else "default"
+
+
 def instructions(write, portable):
     mode = ("Portable edition. Spreadsheet and blueprint reviews only. No PRX access." if portable else
             "PRX creation enabled. Require human review of the exact plan before creating a copy." if write else
             "Default edition. Can read saved PRX copies with native support. PRX creation disabled.")
     return ("Offline Pro-face GP-Pro EX and PLC address review. " + mode +
             " Start with guard_doctor. Use only relative paths inside the private workspace. "
+            "Use guard_import_map for ordinary point tables and guard_bulk_plan for offsets and names. "
+            "Check issue_rows, needs_review and batch_errors. Page local evidence with guard_report. "
             "Reports and workbooks require new outputs. A spreadsheet match cannot verify a PRX. "
             "No connection to a PLC or panel.")
 
@@ -68,7 +74,7 @@ def invoke(name, args, root, write=False, *, portable=False):
     values = {}
     for key, value in args.items():
         prop = schema["properties"][key]
-        expected = {"boolean": bool, "integer": int, "string": str}[prop["type"]]
+        expected = {"boolean": bool, "integer": int, "string": str, "array": list, "object": dict}[prop["type"]]
         require(type(value) is expected, f"Wrong type for {key}")
         if "enum" in prop:
             require(value in prop["enum"], f"Unsupported {key}")
@@ -79,9 +85,12 @@ def invoke(name, args, root, write=False, *, portable=False):
         values[key] = relative(root, value) if key in PATH_FIELDS else value
     v = values
     if name == "guard_address":
-        return inspect_address(**v)
+        return dict(inspect_address(**v), mode=_mode(write, portable))
 
     from .workflow import compose_preview, demo, preview, summary, verify
+    if name == "guard_report":
+        from .workflow import report_page
+        return dict(report_page(**v), mode=_mode(write, portable))
     if name == "guard_doctor":
         if portable:
             from .sheet import spreadsheet_info
@@ -89,7 +98,6 @@ def invoke(name, args, root, write=False, *, portable=False):
         else:
             from .native import doctor
             result = doctor()
-        result["mode"] = "portable" if portable else "allow-write" if write else "default"
     elif name == "guard_demo":
         result = demo(v["folder"], v.get("zh", False))
     elif name == "guard_export":
@@ -97,6 +105,21 @@ def invoke(name, args, root, write=False, *, portable=False):
         result = export_book(v["project"], v["workbook"], v.get("zh", False))
     elif name == "guard_preview":
         result = preview(**v)
+    elif name in ("guard_bulk_plan", "guard_import_map"):
+        from .bulk import draft
+        result = draft(**v)
+    elif name == "guard_consistency_check":
+        from .workflow import consistency_check
+        result = consistency_check(**v)
+    elif name == "guard_parts":
+        from .properties import export_parts
+        result = export_parts(**v)
+    elif name == "guard_part_edit":
+        from .properties import part_preview
+        result = part_preview(**v)
+    elif name == "guard_part_apply":
+        from .properties import part_apply
+        result = part_apply(**v)
     elif name == "guard_verify":
         result = verify(**v)
     elif name == "guard_blueprint":
@@ -109,7 +132,24 @@ def invoke(name, args, root, write=False, *, portable=False):
         result = compose(v["blueprint"], v["folder"], v["approval"])
     else:
         raise ValueError("Unknown tool")
+    has_rows = "rows" in result
     result = summary(result)
+    result["mode"] = _mode(write, portable)
+    if "folder" in args:
+        folder = args["folder"].replace("\\", "/") + "/"
+        if has_rows:
+            result.update(html=folder + "report.html", report=folder + "report.json")
+        if "draft" in result:
+            result["draft"] = folder + result["draft"]
+        if result.get("native_verified"):
+            result["verified_project"] = folder + "verified.prx"
+        if name == "guard_demo":
+            result["html"] = folder + "blocked/report.html"
+            result["report"] = folder + "blocked/report.json"
+            result["inventory"] = folder + "inventory.xlsx"
+            result["mapping"] = folder + "address-map.xlsx"
+        if name == "guard_blueprint":
+            result["composition"] = folder + "composition-preview.json"
     for key in ("folder", "workbook"):
         if key in args:
             result[key] = args[key]
@@ -164,9 +204,13 @@ class Server:
                 reason = str(exc).replace(str(self.root), "<workspace>")[:480]
                 if isinstance(exc, ModuleNotFoundError):
                     reason = "Missing components. Use the installed virtual environment or a complete MCPB."
-                if isinstance(exc, OSError):
+                if isinstance(exc, FileExistsError):
+                    reason = "输出已存在，请换一个新名称 / choose a new output path"
+                elif isinstance(exc, FileNotFoundError):
+                    reason = "找不到输入文件，请核对工作区相对路径 / check the input path"
+                elif isinstance(exc, OSError):
                     reason = "Check that inputs exist, outputs are new and local storage is available."
-                data = {"error": reason, "type": type(exc).__name__}
+                data = {"error": reason, "type": type(exc).__name__, "mode": _mode(self.write, self.portable)}
                 error = True
             result = dict(content=[dict(type="text", text=json.dumps(data, ensure_ascii=False))],
                           structuredContent=data, isError=error)

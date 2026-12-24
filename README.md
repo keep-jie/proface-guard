@@ -2,17 +2,19 @@
 
 [![CI](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-087D72)](LICENSE)
-[English](README.en.md) · [下载 v0.1.2](https://github.com/keep-jie/proface-guard/releases/tag/v0.1.2) · [工具清单](tools.json) · [47 秒流程演示 · v0.1.0](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
+[English](README.en.md) · [下载 v0.2.0](https://github.com/keep-jie/proface-guard/releases/tag/v0.2.0) · [工具清单](tools.json) · [47 秒流程演示 · v0.1.0](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
 
-**在 Excel 里批量修改 GP-Pro EX 的 PLC 地址和文字，提前找出冲突。** 支持命令行、本地 MCP（Model Context Protocol）和 Codex Skill。点表检查无需安装 GP-Pro EX。兼容的 Windows 环境还可以生成 PRX 副本，重开后逐项核对。全程离线处理，不连接 PLC 或触摸屏。
+**将 Excel 点表匹配到 GP-Pro EX 工程，批量改地址、中文标签和部件属性。** 支持命令行、本地 MCP（Model Context Protocol）和 Codex Skill。点表检查无需安装 GP-Pro EX。兼容的 Windows 环境还可以生成 PRX 副本，重开后逐项核对。全程离线处理，不连接 PLC 或触摸屏。
+
+**v0.2.0**　可按旧址和新址、工位轴表或指定部件导入，检查漏改和命令反馈错配。碰到重叠，可选择保留冲突各方。已支持单独批改简单字开关步长、标准图形颜色和位置。[看批改示例与支持范围](docs/batch.md)
 
 **为什么 D220 和 D221 也会冲突？** 一个 32 位计数值从 D100 改到 D220，会同时占用 D220 和 D221。如果另一个 16 位参数也改到 D221，Guard 会标出两行，阻止这批修改。下图的第三处错误来自 FX 的八进制输入 X8。
 
 | 你想做什么 | 从这里开始 | 需要什么 |
 | --- | --- | --- |
-| 直接看效果 | [下载虚构点表和三份示例报告](https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/proface-guard-samples-v0.1.2.zip)，解压后打开 `blocked/report.html` | 浏览器 |
-| 让助手检查点表 | [安装便携 MCPB](docs/portable.md)，试用 6 个工具 | 支持 Python 扩展的 MCPB 客户端和 Python 3.11+ |
-| 用 Codex 或处理 PRX | [下载完整 ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/proface-guard-v0.1.2.zip)，查看[安装说明](docs/setup.md) | Python 3.11+，PRX 另需 GP-Pro EX 4.09.450 |
+| 直接看效果 | [下载虚构点表和三份示例报告](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-samples-v0.2.0.zip)，解压后打开 `blocked/report.html` | 浏览器 |
+| 让助手检查点表 | [安装便携 MCPB](docs/portable.md)，试用 10 个工具 | 支持 Python 扩展的 MCPB 客户端和 Python 3.11+ |
+| 用 Codex 或处理 PRX | [下载完整 ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-v0.2.0.zip)，查看[安装说明](docs/setup.md) | Python 3.11+，PRX 另需 GP-Pro EX 4.09.450 |
 
 ![离线检查报告示例，双字重叠的两个字段和 FX 的 X8 一起被拦截](docs/demo.png)
 
@@ -30,9 +32,11 @@ python -I guard.py tools
 
 ## MCP Tools
 
-已有 Codex CLI 时，在 Windows 运行 `.\install.cmd --codex`，重启客户端后可以直接试下面这句话。其他客户端见[本地 stdio 配置](docs/setup.md#codex)。
+已有 Codex CLI 时，在 Windows 首次安装运行 `.\install.cmd --codex`，旧版先看[升级指南](docs/setup.md#upgrading-to-v020)。重启客户端后可以直接试下面这句话。其他客户端见[本地 stdio 配置](docs/setup.md#codex)。
 
 > 请用 $proface-guard 检查环境，在新目录 trial 生成中文示例。解释 D221 和 X8 为什么被拦截，告诉我哪几格需要改。只使用模拟数据。
+
+> 用 $proface-guard 把 trial/address-map.xlsx 映射到 trial/inventory.xlsx，输出到 trial-import。列出匹配的两个 G 列单元格，再用原点表核对草案。只生成草案。
 
 | 工具名 | 能做什么 | 会产生什么 |
 | --- | --- | --- |
@@ -42,13 +46,20 @@ python -I guard.py tools
 | `guard_preview` | 检查删行、旧值、进制、保留项和地址重叠 | 新 HTML 和 JSON 报告 |
 | `guard_verify` | 对比计划表与对照表 | 新报告，表格相符时 `native_verified` 仍为 `false` |
 | `guard_blueprint` | 预览 GP-4601T 蓝图中的部件和布局 | 新 JSON 预览文件 |
+| `guard_bulk_plan` | 按地址偏移、文字替换和保留名单生成草案 | 新点表和报告 |
+| `guard_import_map` | 把两列地址表、十列轴表或五列明细映射到导出清单 | 草案和匹配明细 |
+| `guard_consistency_check` | 对照独立点表找错配 | 只返回覆盖数、异常和待核项 |
+| `guard_report` | 分页查看冲突、待核、保留或修改的单元格 | 仅读本地报告 |
 | `guard_export` | 从可信 PRX 副本提取可识别的字段，需要原生环境 | 新 Excel 清单 |
+| `guard_parts` | 从可信 PRX 导出可改的部件属性 | 独立的 Parts 清单 |
+| `guard_part_edit` | 在临时副本中预检步长、方向、位置和标准图形颜色 | 报告，无 PRX 输出 |
 | `guard_apply` | 按已复核的工程预览修改副本，再重开核对 | 新 PRX 和报告，仅显式启用后可用 |
 | `guard_compose` | 根据已复核的蓝图创建工程并重开核对 | 新 PRX 和核验记录，仅显式启用后可用 |
+| `guard_part_apply` | 在新副本上写入已复核的属性并重开核对 | 新 PRX 和报告，仅显式启用后可用 |
 
-[便携版 6 项](docs/tools-portable.json)只提供前六项，无法打开 PRX。[默认版 7 项](tools.json)增加工程导出和带原工程的预览。[显式开启的 9 项](docs/tools-with-write.json)需在服务端添加 `--allow-write`。各模式都能创建本地文件。路径相对于私有工作目录，输出必须使用新名称。预览摘要用于检查计划是否变化，人工确认仍需单独完成。
+[便携版 10 项](docs/tools-portable.json)只含前十项，不读取 PRX。[默认版 13 项](tools.json)增加工程导出、部件属性清单和预检，支持带原工程预览。[完整 16 项](docs/tools-with-write.json)需在服务端添加 `--allow-write`。各模式都能创建本地文件。路径相对于私有工作目录，输出须用新名称。预览摘要用于核对计划，写入前还需人工确认。
 
-v0.1.2 在每次 CI 中核对公开清单和真实 stdio 返回。可查阅[工具参数与调用示例](docs/mcp.md)、[扩展清单](manifest.json)和[便携包元数据](server.json)。使用前请核对[发布文件哈希](https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/SHA256SUMS.txt)和客户端的数据发送设置。
+CI 会核对公开清单和真实 stdio 返回。可查阅[工具参数与调用示例](docs/mcp.md)、[扩展清单](manifest.json)和[便携包元数据](server.json)。使用前请核对[发布文件哈希](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/SHA256SUMS.txt)和客户端的数据发送设置。
 
 ## 生成自己的第一份检查报告
 
@@ -89,7 +100,7 @@ macOS / Linux 可用 `python3 -I install.py` 安装表格和 MCP 功能，再运
 Start-Process .\review-01\report.html
 ~~~
 
-3. 核对旧值、新值、联锁、未覆盖项和文字宽度。仅在预览通过且范围正确时，使用对应摘要创建新副本。
+3. 核对旧值、新值、联锁、未覆盖项和文字宽度。仅在预览通过且范围正确时，使用对应摘要创建新副本。若 `needs_review=true`，先核实待核行，再为本次写入加 `--acknowledge-review`。
 
 ~~~powershell
 $plan = Get-Content -Raw -Encoding UTF8 .\review-01\report.json | ConvertFrom-Json
@@ -99,7 +110,7 @@ Start-Process .\checked-01\report.html
 
 4. 查看 `checked-01/verified.prx` 和 `report.json`。写入时重新核对指纹和修改计划，把变更写入临时副本，再用独立进程重开。只有已解码字段、布局和原生检查通过才输出工程。请在编辑器里复看字体、联锁、间接寻址和脚本，并单独完成设备验证。原生另存可能改变项目文件头等未解码元数据。
 
-没有自己的测试工程时，可用 `.\.venv\Scripts\python.exe -I tools\native_demo.py native-review` 完整运行固定虚构样例。它创建两页、10 个部件，修改 13 个字段，保留并核对另外 11 个。只接受新输出目录，所有输入来自仓库样例。
+没有自己的测试工程时，可用 `.\.venv\Scripts\python.exe -I tools\native_demo.py native-review` 完整运行固定虚构样例。它创建两页、10 个部件，修改 13 个字段，保留并核对另外 11 个。随后再改 4 个部件属性，复导确认 24 个地址和文字字段仍与第一步一致。只接受新输出目录，所有输入来自仓库样例。
 
 ## 覆盖范围
 
@@ -111,7 +122,7 @@ Start-Process .\checked-01\report.html
 | 新建样页 | [GP-4601T 蓝图](examples/starter.json)支持写常数、16 位加减、位灯、字灯、反馈灯、独立边框色和数值显示。检查动作、常数、基准地址、颜色和尺寸。|
 | 验收 | 离线 HTML / JSON 明细，包含旧值、拟改值、回读、异常和排除项。原生错误或警告均阻止交付。|
 
-**边界**　Excel 导入使用标准模板。任意客户表或截图须先明确映射。复杂组合、脚本、共用文本表、间接地址、未支持的驱动和多态控件不能按普通槽位自动处理。冲突检查仅覆盖成功列入清单的字段。只有工程回读结果中的 `native_verified=true` 表示已完成原生核验。实际投用还需另行验收。
+**边界**　支持 Guard 清单和[三种普通点表](docs/batch.md)。其他表格或截图须先明确映射。复杂组合、脚本、共用文本表、间接地址、未支持的驱动和多态控件不能按普通槽位自动处理。冲突检查仅覆盖成功列入清单的字段。只有工程回读结果中的 `native_verified=true` 表示已完成原生核验。实际投用还需另行验收。
 
 ## 参与维护
 

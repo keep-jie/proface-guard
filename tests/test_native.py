@@ -60,7 +60,15 @@ class Native(unittest.TestCase):
         self.assertEqual((plan["changes"], plan["kept"], plan["blocked"]), (13, 11, 0))
         self.assertEqual(plan["excluded"], [])
         dest = self.root / "applied"
-        result = apply(self.project, book, dest, plan["approval"])
+        # The historical fixture intentionally reverses the relative order M23/M24 -> M37/M36.
+        self.assertEqual(plan["review_count"], 2)
+        self.assertEqual({entry["key"] for entry in plan["rows"] if entry.get("review")},
+                         {"B1/SL_0005/bit_address", "B1/SL_0005/lamp_bit_address"})
+        with self.assertRaisesRegex(ValueError, "acknowledge_review"):
+            apply(self.project, book, dest, plan["approval"])
+        self.assertFalse(dest.exists())
+        result = apply(self.project, book, dest, plan["approval"], acknowledge_review=True)
+        self.assertTrue(result["review_acknowledged"])
         self.assertEqual(result["status"], "verified", result.get("errors"))
         self.assertEqual(result["mismatches"], 0)
         self.assertEqual(sha(self.project), self.source)
@@ -193,3 +201,54 @@ class Native(unittest.TestCase):
                         negative = _call("validate", folder=temp, items=[
                             dict(address="[PLC1]X8", bit=True)])["items"][0]
                         self.assertFalse(negative["normalized"])
+
+    def test_property_grid_patch_and_real_native_reopen(self):
+        from proface_guard.properties import export_parts, part_preview, part_apply
+        from proface_guard.sheet import read_inventory
+        original = self.root / "properties.xlsx"
+        export_parts(self.project, original)
+        rows = read_inventory(original, properties=True).rows
+        changes = {
+            "B1/SL_0001/word_constant": "12",
+            "B1/SL_0001/word_action": "subtract",
+            "B1/SL_0002/word_action": "add",
+            "B1/SL_0003/fill_0": "#00FF00",
+            "B1/SL_0004/frame_1": "#0000FF",
+            "B1/SL_0005/frame_0": "#FF0000",
+            "B1/SL_0005/width": "152",
+            "B1/SL_0005/x": "418",
+            "B1/DD_0000/y": "330",
+        }
+        updated = [replace(r, new=changes.get(r.key, "")) for r in rows]
+        table = self.root/"new-properties.xlsx"
+        write_book(table, updated, self.source, properties=True)
+        plan = part_preview(self.project, self.root/"property-preview", workbook=table)
+        self.assertEqual(plan["status"], "preview", plan["errors"])
+        self.assertEqual(plan["changes"], len(changes))
+        self.assertEqual(plan["review_count"], 2)
+        target = self.root/"property-output"
+        done = part_apply(self.project, target, plan["approval"], workbook=table, acknowledge_review=True)
+        self.assertTrue(done["native_verified"])
+        self.assertEqual(done["mismatches"], 0)
+        self.assertEqual(sha(self.project), self.source)
+        export_parts(target/"verified.prx", self.root/"again.xlsx")
+        values = {r.key: r.old for r in read_inventory(self.root/"again.xlsx", properties=True).rows}
+        self.assertEqual({r.key: r.target for r in updated}, values)
+
+    def test_cross_area_scope_cannot_be_reused(self):
+        edited = self.root/"cross.xlsx"
+        rows = [replace(r, new="ZR0") if r.key == "B1/DD_0000/word_address" else r for r in self.rows]
+        write_book(edited, rows, self.source)
+        self.assertEqual(preview(edited, self.root/"cross-block", self.project)["status"], "blocked")
+        flags = dict(allow_d_zr=True, resolve_short=True)
+        ok = preview(edited, self.root/"cross-check", self.project, **flags)
+        self.assertEqual((ok["status"], ok["cross_area_count"]), ("preview", 1))
+        target = self.root/"cross-applied"
+        with self.assertRaisesRegex(ValueError, "stale"):
+            apply(self.project, edited, target, ok["approval"], resolve_short=True)
+        self.assertFalse(target.exists())
+        result = apply(self.project, edited, target, ok["approval"], **flags)
+        self.assertTrue(result["native_verified"])
+        self.assertEqual(result["mismatches"], 0)
+        changed = [r for r in result["rows"] if r["state"] == "edit"]
+        self.assertEqual(changed[0]["actual"], "[PLC1]ZR00000000")

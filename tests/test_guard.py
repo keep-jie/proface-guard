@@ -130,6 +130,19 @@ class Blueprints(TestCase):
         with self.assertRaisesRegex(ValueError, "overlap"):
             _text_layout(report, data, inv, [measure])
 
+    def test_multiple_text_issues_are_located_in_a_single_pass(self):
+        data = simulated()
+        first = data["pages"][0]["parts"][0]
+        second = dict(first, parts_id="OtherText", index=8, x=720)
+        data["pages"][0]["parts"].append(second)
+        inv = inventory(data)
+        target = lambda key: dict(key="B1/" + key + "/text", field="text", state="edit", note="")
+        rows = [target("Demo_0"), target("OtherText")]
+        measured = [dict(screen_type="Base", screen=1, index=k, width=800, height=16) for k in (0, 8)]
+        with self.assertRaisesRegex(ValueError, "outside screen"):
+            _text_layout({"rows": rows}, data, inv, measured)
+        self.assertTrue(all("outside screen" in row["issues"][0] for row in rows))
+
     def test_native_address_rejection(self):
         rows = [{"state": "edit", "field": "word_address", "driver": "MIT_SLMP",
                  "normalized": "[PLC1]D00000099", "width": 32}]
@@ -138,6 +151,8 @@ class Blueprints(TestCase):
             with self.assertRaisesRegex(ValueError, "rejected"):
                 validate_targets(".", dict(rows=rows))
             self.assertEqual(worker.call_args.kwargs["items"][1]["address"], "[PLC1]D00000100")
+            self.assertEqual(len(rows[0]["issues"]), 2)
+            self.assertIn("[PLC1]D00000100", rows[0]["issues"][1])
 
     def test_failed_write_never_publishes(self):
         with TemporaryDirectory() as directory:

@@ -2,9 +2,9 @@
   "manifest_version": "0.3",
   "name": "proface-guard-portable",
   "display_name": "Proface Guard · Offline PLC and Excel review",
-  "version": "0.1.2",
-  "description": "Check PLC addresses and Excel changes for Pro-face GP-Pro EX offline.",
-  "long_description": "Decode Mitsubishi and Modbus addresses, flag overlapping words and compare Guard workbooks. Generate a synthetic tutorial or preview a GP-4601T blueprint. Requires Python 3.11+ and a private local folder. Creates new files in that folder. No PRX access, vendor software, network service or PLC connection.",
+  "version": "0.2.0",
+  "description": "Plan offline Pro-face GP-Pro EX batch changes from Excel point lists.",
+  "long_description": "Import address pairs and axis maps, draft offsets and captions, detect split references, decode Mitsubishi and Modbus addresses, flag overlapping words and compare Guard workbooks. Generate a synthetic tutorial or preview a GP-4601T blueprint. Requires Python 3.11+ and a private local folder. Creates new files in that folder. No PRX access, vendor software, network service or PLC connection.",
   "author": {
     "name": "keep-jie",
     "url": "https://github.com/keep-jie"
@@ -14,7 +14,7 @@
     "url": "https://github.com/keep-jie/proface-guard.git"
   },
   "homepage": "https://github.com/keep-jie/proface-guard",
-  "documentation": "https://github.com/keep-jie/proface-guard/blob/v0.1.2/docs/portable.md",
+  "documentation": "https://github.com/keep-jie/proface-guard/blob/v0.2.0/docs/portable.md",
   "support": "https://github.com/keep-jie/proface-guard/issues",
   "license": "MIT",
   "keywords": [
@@ -77,11 +77,11 @@
     },
     {
       "name": "guard_demo",
-      "description": "Create three sample workbooks and HTML/JSON reports in a new folder. Includes a deliberate D220/D221 overlap and an invalid FX X8. No PRX required."
+      "description": "Create five workbooks including an inventory and a two-column address map, plus reports. Includes a deliberate D220/D221 overlap and an invalid FX X8. No PRX required."
     },
     {
       "name": "guard_preview",
-      "description": "Check inventory integrity, radix, widths and overlaps. Save report.html and report.json in a new folder. Spreadsheet checks only."
+      "description": "Check inventory, overlaps, split references and command/feedback anomalies. Optional D/ZR and independent reference checks. Save report.html and report.json in a new folder. Spreadsheet checks only."
     },
     {
       "name": "guard_verify",
@@ -90,6 +90,22 @@
     {
       "name": "guard_blueprint",
       "description": "Validate a JSON screen design offline. Save expected controls and geometry in composition-preview.json in a new folder. No PRX is created."
+    },
+    {
+      "name": "guard_bulk_plan",
+      "description": "Generate draft.xlsx and review reports. Use area offsets and Chinese text rules, or omit rules to resolve conflicts in an existing plan with conflict_policy=keep. No project is written. Recheck the draft with guard_preview."
+    },
+    {
+      "name": "guard_import_map",
+      "description": "Import ordinary address pairs, station/axis tables or exact screen/part/field maps. Check unmatched entries before using draft.xlsx. Keep originals and interlocks unchanged."
+    },
+    {
+      "name": "guard_consistency_check",
+      "description": "Read two workbooks. Flag split references, arithmetic bases and possible command/feedback reversals. Only supplied reference roles are checked. No files are created."
+    },
+    {
+      "name": "guard_report",
+      "description": "Read report.json with optional filters. Return G cells, parts, values and review reasons. Stored reports never authorize changes."
     }
   ],
   "tools_generated": false

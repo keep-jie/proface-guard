@@ -14,7 +14,7 @@ These profiles were exercised on separately generated offline GP-4601T projects 
 | MOD_GRE | 2555905 | six digits, tables 0 and 1 | six digits, tables 3 and 4 |
 | MOD_TCPM | 196609 | six digits, tables 0 and 1 | six digits, tables 3 and 4 |
 
-Use `[device]address` throughout. The Mitsubishi word-bit suffix is one hexadecimal digit, for example `[PLC1]D12.F`. `[PLC1]X10` is decimal 16 on Q/SLMP, decimal 8 on FX. `[PLC1]M10` is decimal 10 for these Mitsubishi profiles. A Modbus reference includes a table digit and a five-digit one-based index from 00001 to 65536. Word and bit tables remain distinct. The tool treats Mitsubishi X and Modbus tables 1/3 as inputs.
+Use `[device]address` by default. The Mitsubishi word-bit suffix is one hexadecimal digit, for example `[PLC1]D12.F`. `[PLC1]X10` is decimal 16 on Q/SLMP, decimal 8 on FX. `[PLC1]M10` is decimal 10 for these Mitsubishi profiles. A Modbus reference includes a table digit and a five-digit one-based index from 00001 to 65536. Word and bit tables remain distinct. The tool treats Mitsubishi X and Modbus tables 1/3 as inputs.
 
 ~~~powershell
 .\guard.cmd address MITFXETH "[PLC1]X7" 1 --offset 1
@@ -43,6 +43,14 @@ Use `[device]address` throughout. The Mitsubishi word-bit suffix is one hexadeci
 
 A plain workbook may have only `Changes` for spreadsheet-only planning. A source-bound operation requires the `Source` sheet with `project_sha256` and the exact source fingerprint. Use the exact eight headers in English or Chinese. No formulas, merged cells, empty intervening rows, hidden rows or columns, external links, macros or additional objects. At most 50,000 records, 2,048 characters per text value, 16 MiB compressed and 48 MiB expanded. Close filtered views and save as plain XLSX before import.
 
+## v0.2.0 batch inputs
+
+See [batch editing](batch.md) for supported point lists, geometry, switch constants, scope and examples. Files used as external maps have one visible sheet. They are matched against a complete Changes inventory. The separate Parts workbook uses the same G-only convention with part type in D and original part index in E. Re-export from the exact copy being changed.
+
+`resolve_short` expands bare G addresses using the device in F. `allow_d_zr` permits only D/ZR whole-word moves on MIT_QETH or MIT_SLMP with the same node and 16- or 32-bit width. Both default to false. Input order, policy, source and any independent reference are rechecked for a project write.
+
+`review_count` counts distinct flagged fields. `needs_review` signals possible split references, command/feedback order changes, estimated label clipping or a changed arithmetic direction. Review warnings indicate a need for verification. They cannot prove process correctness. For a known-good external list pass `reference` to both preview and apply. Only covered fields are checked. `held_count` counts withdrawn proposals, while `held_owners` includes the affected retained owners too. Review the original draft report before a second preview.
+
 ## Review results
 
 从 v0.1.1 起，`Source` 保留工程哈希并增加清单版本、记录数和 A–F 摘要。始终用整行排序，只填写 G 列。删除、增加或替换字段会拦截整批。两表比对分别检查各自的清单。旧表无清单时，表内比对可能漏掉删行，请优先带原工程预览。原生操作仍要求工程指纹和项目内完整字段核对。修改、删除元数据或自行重算摘要会破坏检查依据。
@@ -70,10 +78,10 @@ For table-only checks the first old spelling of each device is used for display.
 ## Verification contract
 
 1. The inventory derives a driver ID from each non-internal channel. Unknown drivers, missing records, stale old values and duplicate identities prevent application. Read the list of excluded controls before interpreting the coverage.
-2. Address changes stay on the same PLC and area. A collision is checked against the proposed final map, including retained fields. Shared identical references can remain shared. Two distinct signals cannot merge automatically. Double words occupy two consecutive registers. A whole-word binding overlaps every bit of that word.
+2. Address changes stay on the same PLC. Area changes are blocked by default, with the explicit D/ZR exception described above. A collision is checked against the proposed final map, including retained fields. Shared identical references can remain shared. Two distinct signals cannot merge automatically. Double words occupy two consecutive registers. A whole-word binding overlaps every bit of that word.
 3. `preview --project` reopens a temporary copy. The SHA-256 digest binds the source and change plan. A blocked or empty plan cannot be applied. Existing destinations are never overwritten.
 4. `apply` replans from the saved files, writes to a temporary directory, runs GP-Pro EX diagnostics and reopens the result in a new worker process. It compares inventoried values, untouched fields and decoded hardware, screen identities, part geometry, switch actions, constants, labels and state colors. Native errors, warnings or unexpected differences prevent publication. Preflight errors can stop before a report directory is created.
-5. A successful apply creates `verified.prx`, `report.json` and `report.html`. A successful `compose` creates `verified.prx` and `composition.json`. `verify plan.xlsx actual.xlsx report-dir` compares two workbooks by slot. In the second workbook `old` holds the observed value and `new` must be empty. This comparison alone is not proof of a native save.
+5. A successful apply or approved `part-edit` creates `verified.prx`, `report.json` and `report.html`. A successful `compose` creates `verified.prx` and `composition.json`. `verify plan.xlsx actual.xlsx report-dir` compares two workbooks by slot. In the second workbook `old` holds the observed value and `new` must be empty. This comparison alone is not proof of a native save.
 
 ### Scope and limitations
 

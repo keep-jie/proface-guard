@@ -2,7 +2,7 @@
 
 [中文首页](../README.md) · [English](../README.en.md) · [Reference](reference.md)
 
-使用前可[下载虚构示例](https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/proface-guard-samples-v0.1.2.zip)，解压后打开 `blocked/report.html`。要在助手里试用点表功能，可用[便携扩展](portable.md)。下面是完整安装步骤。
+使用前可[下载虚构示例](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-samples-v0.2.0.zip)，解压后打开 `blocked/report.html`。要在助手里试用点表功能，可用[便携扩展](portable.md)。下面是完整安装步骤。
 
 For a client that supports Python MCPB packages, the [portable edition](portable.md) needs no package installation. The following steps use the full checkout.
 
@@ -35,11 +35,19 @@ python -m pip download --only-binary=:all: --require-hashes -r requirements.txt 
 
 Set `GPPROEX_DIR` to a trusted local install directory for a non-default installation. The [fingerprints](../native/4.09.450.json) are compatibility checks on selected files, not authentication of the installation. Treat all vendor files and project inputs as trusted local dependencies. Do not run the service on an untrusted share or expose it to a network.
 
-## Upgrading to v0.1.2
+## Upgrading to v0.2.0
 
-先备份独立工作目录、当前 Skill 和 MCP 配置。在新版中运行 `doctor` 确认版本，保留旧点表并重新预览。v0.1.1 与 v0.1.2 的点表格式一致，v0.1.0 无法读取新版清单。若更新同路径的本机安装，请核对原 Skill 没有个人改动，再将仓库内 `skills/proface-guard` 的文件同步到对应的用户目录。路径没变时可沿用原来的 MCP 注册。更换安装目录时须同步调整客户端命令和工作目录。重启客户端后通过 `guard_doctor` 确认服务版本。
+保留旧版本和私有工作区的备份。将源码更新到原安装路径，保留原有 `workspace`、`.venv` 和 MCP 注册。旧版 Changes 表可重新预览。规则和点表导入要求有完整清单且 G 列空白。部件属性请用新版重新导出。v0.1.x 的预览摘要不能授权新版写入。
 
-Back up your workspace, installed Skill and MCP configuration. Run `doctor` in the new installation. Keep old spreadsheets and create a fresh preview before applying. If your installation path is unchanged, the existing server registration can be reused. Review local Skill edits before updating the installed copy from `skills/proface-guard`. If you moved the installation, update the client command and workspace paths. Restart your client and confirm `guard_doctor` reports the new version. The installer will stop if it finds a different Skill or configuration.
+~~~powershell
+.\install.cmd --codex --upgrade-skill
+.\guard.cmd doctor
+codex mcp get proface_guard
+~~~
+
+仅当现有 Skill 的两个文件与未修改的 v0.1.2 一致，升级选项才会先在 Codex 主目录下备份两份文件，再更新 Skill。保留个人定制和不同路径的注册。若已有自定义配置，先人工核对路径或在新目录只运行 `.\install.cmd` 试用 CLI。重启客户端，用 `guard_doctor` 确认 `version=0.2.0`。默认模式应有 13 项工具，禁止生成 PRX。
+
+Preserve your private workspace and previous version. Update the package in the same installation path, then run the commands above. The upgrade flag backs up the two unmodified v0.1.2 Skill files outside the discovery directory before updating them. A custom Skill or different MCP command requires manual review. For a side-by-side CLI trial, install in a new folder without `--codex`. Restart your client and verify the server version. Re-preview legacy Changes workbooks, export properties afresh and discard old approval digests.
 
 ## Codex
 
@@ -67,7 +75,7 @@ Registration is optional and additive. The installer respects `CODEX_HOME` and o
 
 `serve` implements stdio JSON-RPC initialization, ping, tool listing and invocation for [MCP 2025-06-18](https://modelcontextprotocol.io/specification/2025-06-18/server/tools). Input paths are relative to the configured workspace. The root must exist and must not be a volume root. Keep it writable only by trusted users. This is a path guard, not an OS sandbox. Reports and filenames can contain private data. Your MCP client determines which information it sends to a model.
 
-For the [exact schemas and a working JSON-RPC example](mcp.md), see the MCP reference. The table covers the full installation. With `--portable` or the MCPB, omit `guard_export`, `guard_apply`, `guard_compose` and the `project` argument of `guard_preview`.
+For the [exact schemas and a working JSON-RPC example](mcp.md), see the MCP reference. The table covers the full installation. With `--portable` or the MCPB, omit `guard_export`, `guard_parts`, `guard_part_edit`, `guard_part_apply`, `guard_apply`, `guard_compose` and the `project` argument of `guard_preview`. See [batch examples](batch.md) for argument formats.
 
 | Tool | Required inputs | Optional |
 | --- | --- | --- |
@@ -75,10 +83,17 @@ For the [exact schemas and a working JSON-RPC example](mcp.md), see the MCP refe
 | `guard_address` | `driver, raw, width` | `offset` as a decimal count |
 | `guard_demo` | `folder` | `zh` |
 | `guard_export` | `project, workbook` | `zh` |
-| `guard_preview` | `workbook, folder` | `project` for native preview |
-| `guard_verify` | `workbook, observed, folder` | — |
+| `guard_preview` | `workbook, folder` | `project` for native preview, `reference, allow_d_zr, resolve_short` |
+| `guard_import_map` | `workbook, mapping, folder` | `conflict_policy, zh, allow_d_zr, resolve_short` |
+| `guard_bulk_plan` | `workbook, folder` | `rules, conflict_policy, zh, allow_d_zr, resolve_short` |
+| `guard_consistency_check` | `workbook, reference` | `allow_d_zr, resolve_short` |
+| `guard_report` | `report` | `view, offset, limit, where` |
+| `guard_parts` | `project, workbook` | `zh` |
+| `guard_part_edit` | `project, folder` and one of `workbook` or `edits` | — |
+| `guard_verify` | `workbook, observed, folder` | `reference, allow_d_zr, resolve_short` |
 | `guard_blueprint` | `blueprint, folder` | — |
-| `guard_apply` | `project, workbook, folder, approval` | requires `--allow-write` |
+| `guard_apply` | `project, workbook, folder, approval` | `reference, allow_d_zr, resolve_short, acknowledge_review`. Requires `--allow-write` |
+| `guard_part_apply` | `project, folder, approval` and one of `workbook` or `edits` | `acknowledge_review`. Requires `--allow-write` |
 | `guard_compose` | `blueprint, folder, approval` | requires `--allow-write` |
 
 默认配置可以创建新表格、报告和预览文件，不能生成 PRX。要让另一独立 MCP 服务支持原生写入，工程师可在完成复核流程设计后，在该服务参数最后添加 `--allow-write`。摘要仅绑定计划，不能替代用户对具体修改的授权。
@@ -101,4 +116,4 @@ $plan = Get-Content -Raw -Encoding UTF8 .\design\composition-preview.json | Conv
 - `Blocked` — inspect `report.html` and `report.json`. Resolve conflicting destinations or revert the affected rows. A new preview needs a fresh output directory.
 - `Destination exists` — choose a new filename or directory. Hard links are required for atomic publication. Use a private NTFS or other suitable local filesystem.
 - 卸载时，如果已注册 Codex，运行 `codex mcp remove proface_guard`。移除用户目录中的对应 Skill 前先核对名称，另存个人修改。卸载项目文件前备份 `workspace` 下的工程和报告。
-- For upgrades, preserve private work outside the checkout. Remove only the matching MCP registration and Skill after checking for local edits. Install a fresh version and run the tutorial before migrating.
+- For upgrades, see [the upgrade steps](#upgrading-to-v020).

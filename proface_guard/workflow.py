@@ -4,12 +4,14 @@ from pathlib import Path
 
 from .address import require
 from .files import json_bytes, output
+from .diagnostics import brief, select_rows
+from .mapping import check_reference
 from .plan import Row, audit, fixture_readback, plan
 from .report import save_reports
-from .sheet import read_inventory, write_book
+from .sheet import read_inventory, write_book, write_example_map
 
 
-def _table_report(book, observed=None):
+def _table_report(book, observed=None, *, reference=None, **policy):
     # A valid source hash in Excel alone says nothing about the contents of a PRX.
     books = {"planned": book}
     if observed is not None:
@@ -18,7 +20,8 @@ def _table_report(book, observed=None):
     problems = [f"{labels[side]} — {b.problem}" for side, b in books.items() if b.problem]
     integrity = {side: b.integrity for side, b in books.items()}
     state = "mismatch" if problems else "unknown" if "unknown" in integrity.values() else "matched"
-    report = plan(book.rows, book.source, blockers=problems)
+    report = plan(book.rows, book.source, blockers=problems, **policy)
+    check_reference(report, book.rows, reference)
     if observed is None:
         kind = "spreadsheet_preview"
         scope = "仅检查表内数据，未与工程核对 / Spreadsheet preview only. No PRX check."
@@ -37,20 +40,20 @@ def _table_report(book, observed=None):
     return report
 
 
-def preview(workbook, folder, project=None):
+def preview(workbook, folder, project=None, *, reference=None, **policy):
     if project:
         from .native import native_preview
-        report = native_preview(project, workbook)[0]
+        report = native_preview(project, workbook, reference=reference, **policy)[0]
     else:
-        report = _table_report(read_inventory(workbook))
+        report = _table_report(read_inventory(workbook), reference=reference, **policy)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     save_reports(folder, report)
     return report
 
 
-def verify(workbook, observed, folder):
-    report = _table_report(read_inventory(workbook), read_inventory(observed))
+def verify(workbook, observed, folder, **policy):
+    report = _table_report(read_inventory(workbook), read_inventory(observed), **policy)
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     save_reports(folder, report)
@@ -79,7 +82,9 @@ def demo(folder, chinese=False):
     broken = list(rows)
     broken[1] = replace(broken[1], new="[PLC1]D221")
     broken[4] = replace(broken[4], new="[PLC2]X8")
-    samples = {"changes": rows, "conflicts": broken, "sample-readback": fixture_readback(rows)}
+    write_example_map(folder / "address-map.xlsx", chinese)
+    samples = {"inventory": [replace(r, new="") for r in rows], "changes": rows,
+               "conflicts": broken, "sample-readback": fixture_readback(rows)}
     for name, table in samples.items():
         write_book(folder / (name + ".xlsx"), table, chinese=chinese)
     planned = preview(folder / "changes.xlsx", folder / "preview")
@@ -88,19 +93,31 @@ def demo(folder, chinese=False):
     require((planned["changes"], rejected["blocked"], matched["mismatches"]) == (6, 3, 0),
             "Demo self-check failed")
     return dict(status="demo", scope="synthetic tables only", changes=planned["changes"],
-                blocked=rejected["blocked"], mismatches=matched["mismatches"])
+                blocked=rejected["blocked"], mismatches=matched["mismatches"],
+                example_issues=[brief(r) for r in select_rows(rejected)],
+                example_rules={"node": "PLC1", "offsets": {"D": 120}, "replacements": {"OK": "Ready"}},
+                next_step="Repair G3 to [PLC1]D230 and G6 to [PLC2]X10 in a copy. Or try guard_import_map "
+                          "on inventory.xlsx with address-map.xlsx, then review draft.xlsx.")
 
 
 def summary(result):
     # Limit protocol and terminal output. Full details stay in the user's local folder.
     concise = {k: v for k, v in result.items() if k not in
-               {"rows", "pages", "hardware", "errors", "excluded", "blockers", "native_check", "check"}}
+               {"rows", "pages", "hardware", "errors", "excluded", "blockers", "native_check", "check",
+                "rules", "map_omissions", "properties", "layout_warnings"}}
     if "rows" in result:
+        from itertools import islice
         concise["fields"] = len(result["rows"])
+        concise["issue_rows"] = [brief(r) for r in islice(select_rows(result), 8)]
+        concise["held_rows"] = [brief(r) for r in islice(select_rows(result, "held"), 8)]
+        concise["examples"] = [brief(r) for r in islice(select_rows(result, "changes"), 3)]
+        concise["issue_count"] = result.get("mismatches", result["blocked"] + len(result.get("errors", [])))
+        concise["affected_parts"] = len({(r["screen"], r["part"]) for r in result["rows"]
+                                         if r["state"] == "edit"})
         concise["text_resizes"] = sum("new_width" in row for row in result["rows"])
     if "pages" in result:
         concise["screens"] = len(result["pages"])
-    for k in ("errors", "excluded", "blockers"):
+    for k in ("errors", "excluded", "blockers", "map_omissions", "layout_warnings"):
         if k in result:
             concise[k + "_count"] = len(result[k])
             concise[k] = [str(e)[:240] for e in result[k][:10]]
@@ -118,4 +135,52 @@ def compose_preview(path, folder):
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     output(folder / "composition-preview.json", json_bytes(result))
+    return result
+
+
+def report_page(report, view="issues", offset=0, limit=20, where=None):
+    """Display local evidence. A stored report never authorizes an operation."""
+    import json
+    source = Path(report)
+    require(source.name == "report.json" and source.stat().st_size <= 128 * 1024**2,
+            "Choose a Guard report.json up to 128 MiB")
+    require(view in {"all", "issues", "review", "changes", "held"}, "Unknown view")
+    require(type(offset) is int and 0 <= offset <= 50000 and type(limit) is int and 1 <= limit <= 50,
+            "Use offset 0..50000 and limit 1..50")
+    if where is not None:
+        require(type(where) is dict and where and set(where) <= {"screen", "part", "field", "contains"}
+                and all(type(v) is str and v.strip() and len(v) <= 160 for v in where.values()),
+                "Filter by screen, part, field or contains with non-empty text")
+    exact = dict(where or {})
+    needle = exact.pop("contains", "").casefold()
+
+    def matches(row):
+        if not all(row.get(k) == v for k, v in exact.items()):
+            return False
+        return not needle or any(needle in str(row.get(k, "")).casefold()
+                                 for k in ("key", "old", "new", "actual", "note"))
+
+    doc = json.loads(source.read_bytes())
+    require(isinstance(doc, dict) and doc.get("schema") in (1, 2) and
+            isinstance(doc.get("rows"), list) and len(doc["rows"]) <= 50000 and
+            doc.get("status") in ("blocked", "failed", "preview", "verified"), "Invalid report")
+    require(isinstance(doc.get("errors", []), list), "Invalid report errors")
+    for row in doc["rows"]:
+        require(isinstance(row, dict) and type(row.get("row")) is int and 2 <= row["row"] <= 50001
+                and row.get("state") in ("keep", "edit", "blocked")
+                and isinstance(row.get("issues"), list) and isinstance(row.get("related", []), list)
+                and isinstance(row.get("review", []), list)
+                and all(isinstance(w, dict) and isinstance(w.get("cells", []), list)
+                        for w in row.get("review", [])), "Invalid report row")
+    rows = [row for row in select_rows(doc, view) if matches(row)]
+    end = min(offset + limit, len(rows))
+    return dict(report_status=doc["status"], view=view, where=where or {}, total=len(rows), offset=offset,
+                next_offset=end if end < len(rows) else None,
+                batch_errors=len(doc.get("errors", [])), errors=[str(x)[:240] for x in doc.get("errors", [])[:10]],
+                results=[brief(r) for r in rows[offset:end]])
+
+
+def consistency_check(workbook, reference, **policy):
+    result = _table_report(read_inventory(workbook), reference=reference, **policy)
+    result.pop("approval", None)
     return result

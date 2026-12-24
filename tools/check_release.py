@@ -40,7 +40,11 @@ PATTERNS = {
 MANDATORY = FILES | set(ASSETS) | {"proface_guard/__init__.py", "tools/check_release.py",
                                   "tests/test_native.py", "tools/native_demo.py",
                                   "proface_guard/catalog.py", "tools/sync_catalog.py",
-                                  "tools/build_mcpb.py", "tools/sample_pack.py", "tests/test_catalog.py"}
+                                  "tools/build_mcpb.py", "tools/sample_pack.py", "tests/test_catalog.py",
+                                  "proface_guard/bulk.py", "proface_guard/diagnostics.py",
+                                  "proface_guard/mapping.py", "proface_guard/properties.py",
+                                  "native/engine/GuardProperties.cs", "docs/batch.md",
+                                  "tests/test_bulk.py", "tests/test_properties.py", "tests/test_install.py"}
 
 
 def git(*args):

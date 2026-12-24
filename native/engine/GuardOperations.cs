@@ -21,14 +21,15 @@ namespace ProfaceGppro.Worker
             try
             {
                 if (tool == "compose") return Compose(args, output);
-                if (tool != "snapshot" && tool != "patch" && tool != "validate")
+                bool probe = tool == "property_probe";
+                if (tool != "snapshot" && tool != "patch" && tool != "validate" && !probe)
                     throw new ArgumentException("Unknown operation.");
                 object gu = _session.OpenProject(input);
                 if (tool == "validate") return Validate(gu, args);
                 var snapshot = new Row { ["hardware"] = _session.GetHmiAndPlcInfo(gu) };
                 var pages = new List<Row>();
                 var changes = JsonUtil.GetDictList(args, "changes");
-                if ((tool == "patch") != (changes.Count > 0))
+                if ((tool == "patch" || probe) != (changes.Count > 0))
                     throw new ArgumentException("Invalid change set.");
                 var groups = changes.ToLookup(c => (JsonUtil.GetString(c, "screen_type"),
                                                     JsonUtil.GetInt(c, "screen", 0)));
@@ -62,6 +63,12 @@ namespace ProfaceGppro.Worker
                         PatchField(objects[index], parts[index], edit, field);
                         applied++;
                     }
+                    if (probe)
+                        pages.Add(new Row {
+                            ["screen_type"] = kind, ["screen"] = number,
+                            ["title"] = _ctx.ReadStringProp(page, 2, 23) ?? "",
+                            ["parts"] = _parts.InspectScreenParts(gu, page)
+                        });
                 }
                 if (applied != changes.Count) throw new InvalidDataException("Missing screen.");
                 if (tool == "patch")
@@ -145,6 +152,7 @@ namespace ProfaceGppro.Worker
             string to = JsonUtil.GetString(edit, "new");
             if (String.IsNullOrEmpty(to)) throw new ArgumentException("No replacement.");
             string type = JsonUtil.GetString(info, "type");
+            if (PatchProperty(part, info, type, field, from, to)) return;
             if (field == "text" && type == "text" && JsonUtil.GetString(info, "text") == from &&
                 info["indexed"] is bool indexed && !indexed && JsonUtil.GetString(info, "text_ref") == "StringTable#-1")
             {

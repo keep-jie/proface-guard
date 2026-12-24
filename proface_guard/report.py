@@ -15,6 +15,10 @@ def _title(report):
     if status == "blocked":
         return "检查已拦截 / Blocked"
     if status == "preview":
+        if kind == "spreadsheet_draft":
+            return "批量修改草案 / Batch draft"
+        if report.get("kind") == "properties":
+            return "部件属性预览 / Property preview"
         return ("工程修改预览 / Project preview" if kind == "native_preview"
                 else "表格修改预览 / Spreadsheet preview")
     if kind == "spreadsheet_comparison":
@@ -51,7 +55,15 @@ def html_report(report):
     stopped = status == "blocked"
     if stopped:
         badge += '<span class="stamp mismatch">整批拦截，未写入工程 / No project written</span>'
-    lines = []
+    properties = report.get("kind") == "properties"
+    if report.get("review_count"):
+        caption = "已确认待核项 / Acknowledged" if report.get("review_acknowledged") else "需人工核对 / Review"
+        badge += f'<span class="stamp unknown">{caption}　{e(report["review_count"])}</span>'
+    if report.get("held_owners"):
+        badge += f'<span class="stamp unknown">冲突保留 / Held　{e(report["held_owners"])}</span>'
+    if report.get("cross_area_count"):
+        badge += f'<span class="stamp unknown">跨区 / D ↔ ZR　{e(report["cross_area_count"])}</span>'
+    lines, highlights = [], []
     for r in report["rows"]:
         state = r["state"]
         if observed:
@@ -60,27 +72,55 @@ def html_report(report):
                  "matched": "相符", "failed": "不符"}[state]
         if stopped and state == "edit":
             state, label = "pending", "拟改"
-        values = (r["row"], r["screen"], r["part"], r["field"], r["driver"],
-                  r["width"] or "文字", r.get("radix", "—"), r["old"], r["new"] or "—")
+        cell = f"G{r['row']}"
+        values = (cell, r["screen"], r["part"], r["field"], r["driver"],
+                  r["width"] if properties else r["width"] or "文字", r.get("radix", "—"), r["old"],
+                  r["new"] or "—")
         cols = "".join(f"<td>{e(v)}</td>" for v in values[:-1])
         resolution = (f'<small class="resolved">→ {e(r["normalized"])}</small>'
                       if r.get("resolved_node") else "")
         cols += f"<td>{e(values[-1])}{resolution}</td>"
         if observed:
             cols += f'<td>{e(r.get("actual"))}</td>'
-        notice = " · ".join(r["issues"]) or r["note"]
-        lines.append(f'<tr class="{state}"><td><b>{label}</b></td>{cols}<td>{e(notice)}</td></tr>')
+        warnings = [w["message"] + " · " + ", ".join(w["cells"]) for w in r.get("review", [])]
+        notes = [*r["issues"], *warnings, r.get("held"), r.get("cross_area"), r.get("evidence"), r["note"]]
+        notice = " · ".join(x for x in notes if x)
+        if r.get("held") or warnings or r["issues"]:
+            if len(highlights) < 40:
+                highlights.append(f'<li><a href="#{cell}">{cell} · {e(r["key"])}</a>　{e(notice[:260])}</li>')
+            if not r["issues"] and not observed:
+                state, label = "pending", "保留" if r.get("held") else "待核"
+        lines.append(f'<tr id="{cell}" class="{state}"><td><b>{label}</b></td>{cols}<td>{e(notice)}</td></tr>')
     headings = ["状态", "行", "画面", "部件", "字段", "驱动", "位宽", "进制", "旧值", "新值"]
     if observed:
         headings.append("对照表值 · Compared" if table else "回读 · Actual")
     headings.append("说明 / Notes")
     terms = ["Status", "Row", "Screen", "Part", "Field", "Driver", "Bits", "Base", "Old", "New"]
+    if properties:
+        headings[3:7] = ["部件", "属性", "类型", "索引"]
+        terms[3:7] = ["Part", "Property", "Type", "Index"]
     head = "".join(f"<th>{e(t)}<small>{terms[i] if i < len(terms) else ''}"
                    f"</small></th>" for i, t in enumerate(headings))
     faults = "".join(f"<li>{e(a)}</li>" for a in report.get("errors", []))
     excluded = "".join(f"<li>{e(a)}</li>" for a in report.get("excluded", []))
     error_count = report.get("mismatches", report["blocked"] + len(report.get("errors", [])))
     trace = ""
+    map_info = report.get("mapping") or report.get("reference")
+    context = ""
+    if map_info:
+        context = (f'<p>点表 {e(map_info["input_rows"])} 行 · 匹配 {e(map_info["matched_fields"])} 项 · '
+                   f'未覆盖 {e(map_info["unmatched_fields"])} 项 / Map coverage</p>')
+        if map_info.get("unassigned_labels"):
+            samples = " · ".join(e(k) for k in map_info["unassigned_examples"])
+            context += (f'<p>同名文字未关联 / Unassigned labels {e(map_info["unassigned_labels"])}'
+                        f' · {samples}</p>')
+        trace += f'<p>map_sha256 <code>{e(map_info["sha256"])}</code></p>'
+    omissions = "".join(f"<li>{e(a)}</li>" for a in report.get("map_omissions", []))
+    if omissions:
+        context += f"<details open><summary>点表未处理 / Skipped</summary><ol>{omissions}</ol></details>"
+    if highlights:
+        context += ('<details open><summary>定位到单元格 · 前 40 条 / Jump to cell</summary>'
+                    f'<ol>{"".join(highlights)}</ol></details>')
     for key in ("source_sha256", "observed_source_sha256", "output_sha256", "approval"):
         if not report.get(key):
             continue
@@ -101,6 +141,9 @@ header small{{letter-spacing:2px;color:#76dfca;font-weight:700}}header p{{color:
 .stamp + .stamp{{margin-left:8px}}
 .stamp.unknown,.pending{{background:#fff0ca;color:#744311}}.stamp.mismatch{{background:#ffe4dc;color:#912c12}}
 .resolved{{display:block;color:#175279;font-weight:600}}
+tr:target{{background:#ffedab;outline:2px solid #b26a00}}tr{{scroll-margin-top:75px}}
+ol{{max-height:230px;overflow:auto;line-height:1.85}}a{{color:#075d50;font-weight:650}}
+td:last-child{{max-width:340px;min-width:200px}}details+div{{margin-top:12px}}
 main{{margin:0 4vw 30px}}section{{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin:-17px 0 22px}}
 article,details,div{{background:white;border:1px solid #dce5ed;border-radius:10px}}
 article{{padding:14px 18px;color:#435f75}}strong{{display:block;font-size:29px;color:#0b756b}}
@@ -119,7 +162,7 @@ footer{{margin:14px 0;color:#46617a}}@media(max-width:680px){{section{{grid-temp
 <article>{'拟改 · Planned' if stopped else '修改 · Edits'}<strong>{report["changes"]}</strong></article>
 <article>保留 · Keep<strong>{report["kept"]}</strong></article>
 <article>问题 · Issues<strong class="{'bad' if error_count else ''}">{error_count}</strong></article></section>
-<ul>{faults}</ul><div><table><thead><tr>{head}</tr></thead><tbody>{''.join(lines)}</tbody></table></div>
+{context}<ul>{faults}</ul><div><table><thead><tr>{head}</tr></thead><tbody>{''.join(lines)}</tbody></table></div>
 <details {'open' if excluded else ''}><summary>未覆盖 · Excluded ({len(report.get('excluded', []))})</summary><ol>{excluded}</ol></details>
 <details><summary>校验记录 · Evidence</summary>{trace}</details>
 <footer>仅核对已列字段。请另核脚本、间接寻址、联锁及设备行为。<br>

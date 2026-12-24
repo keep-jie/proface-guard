@@ -37,7 +37,8 @@ class ReleaseChecks(TestCase):
         from tools.sample_pack import make_samples
         with ZipFile(BytesIO(make_samples())) as archive:
             self.assertIsNone(archive.testzip())
-            expected = {"START-HERE.txt", "changes.xlsx", "conflicts.xlsx", "sample-readback.xlsx"}
+            expected = {"START-HERE.txt", "changes.xlsx", "conflicts.xlsx", "sample-readback.xlsx",
+                        "inventory.xlsx", "address-map.xlsx"}
             expected.update(f"{name}/report.{ext}" for name in ("blocked", "preview", "comparison")
                             for ext in ("json", "html"))
             self.assertCountEqual(archive.namelist(), expected)

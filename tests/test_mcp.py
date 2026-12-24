@@ -19,8 +19,8 @@ class Protocol(unittest.TestCase):
     def test_tools_are_gated(self):
         tools = {t["name"] for t in definitions()}
         enabled = {t["name"] for t in definitions(True)}
-        self.assertEqual(len(tools), 7)
-        self.assertEqual(enabled - tools, {"guard_apply", "guard_compose"})
+        self.assertEqual(len(tools), 13)
+        self.assertEqual(enabled - tools, {"guard_apply", "guard_compose", "guard_part_apply"})
         with self.assertRaises(ValueError):
             invoke("guard_apply", {}, self.root)
         with self.assertRaises(ValueError):
@@ -37,20 +37,26 @@ class Protocol(unittest.TestCase):
         with self.assertRaises(ValueError):
             workspace(self.root.anchor)
 
-    def test_symlink(self):
+    def test_directory_link_or_windows_junction(self):
         folder = self.root / "folder"
         folder.mkdir()
         link = self.root / "link"
         try:
             link.symlink_to(folder, target_is_directory=True)
-        except OSError:
-            self.skipTest("Creating symlinks not permitted")
-        with self.assertRaises(ValueError):
+        except OSError as exc:
+            if sys.platform != "win32" or getattr(exc, "winerror", None) != 1314:
+                raise
+            # A real junction exercises directory reparse checks on Windows without Developer Mode.
+            import _winapi
+            _winapi.CreateJunction(str(folder), str(link))
+        self.assertTrue(link.samefile(folder))
+        with self.assertRaisesRegex(ValueError, "Links"):
             relative(self.root, "link/file")
 
     def test_strict_arguments(self):
         args = dict(driver="MIT_SLMP", raw="[P]X10", width=1)
         self.assertEqual(invoke("guard_address", args, self.root)["decimal"], 16)
+        self.assertEqual(invoke("guard_address", args, self.root, portable=True)["mode"], "portable")
         for case in [dict(args, width=True), dict(args, foo=1), dict(args, driver="XYZ"), {}]:
             with self.assertRaises(ValueError):
                 invoke("guard_address", case, self.root)
@@ -89,7 +95,7 @@ class Protocol(unittest.TestCase):
         responses = [json.loads(raw) for raw in proc.stdout.splitlines()]
         self.assertEqual([s["id"] for s in responses], [None, None, 0, 2, 3, 4, 5])
         self.assertEqual([s["error"]["code"] for s in responses[:2]], [-32700, -32600])
-        self.assertEqual(len(responses[4]["result"]["tools"]), 7)
+        self.assertEqual(len(responses[4]["result"]["tools"]), 13)
         self.assertEqual(responses[5]["result"]["structuredContent"]["changes"], 6)
         self.assertTrue(responses[6]["result"]["isError"])
         self.assertEqual(responses[6]["result"]["structuredContent"]["blocked"], 3)

@@ -1,4 +1,4 @@
 interface:
   display_name: "Proface Guard"
-  short_description: "Review Pro-face PLC addresses, Excel conflicts and PRX copies"
-  default_prompt: "Use $proface-guard to check my offline GP-Pro EX point table, flag missing rows or changed old values, and explain whether a PRX was reopened."
+  short_description: "Batch-edit Pro-face addresses, labels and component properties"
+  default_prompt: "Use $proface-guard to match my Excel point list to a saved GP-Pro EX copy, keep conflicting fields and preview the address and switch changes."

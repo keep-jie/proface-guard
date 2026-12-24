@@ -15,6 +15,8 @@ from dataclasses import dataclass
 
 from .address import BY_ID, NODE, PROFILES, parse, require
 from .files import json_bytes, output, sha
+from .diagnostics import label_review, refresh
+from .mapping import check_reference
 from .plan import BITS, WORDS, READ_ONLY, TEXT, Row, audit, plan, unique_rows, digest
 from .report import save_reports
 from .sheet import read_inventory, spreadsheet_info, write_book
@@ -222,13 +224,19 @@ def export_book(project, workbook, chinese=False):
                 blockers=inv.blockers, hardware=data["hardware"], check=data["check"])
 
 
-def native_preview(project, workbook):
+def native_preview(project, workbook, *, reference=None, **policy):
     book = read_inventory(workbook)
     require(book.source, "Missing source fingerprint. Export the project workbook first.")
     data, source = snapshot(project, book.source)
     inv = inventory(data)
     blockers = inv.blockers + ([book.problem] if book.problem else [])
-    report = plan(book.rows, source, inv.rows, inv.excluded, blockers)
+    report = plan(book.rows, source, inv.rows, inv.excluded, blockers, **policy)
+    check_reference(report, book.rows, reference)
+    for item in report["rows"]:
+        if item["state"] == "edit" and item["field"] in ("label_0", "label_1"):
+            pg, idx = inv.slots[item["key"]]
+            label_review(item, data["pages"][pg]["parts"][idx])
+    refresh(report)
     report.update(scope=COVERAGE, native_check=data["check"], verification_kind="native_preview",
                   inventory_integrity=book.integrity, native_verified=False)
     if report["status"] == "preview" and report["changes"]:
@@ -241,8 +249,9 @@ def native_preview(project, workbook):
                 measured = validate_targets(temp, report, jobs)
                 _text_layout(report, data, inv, measured)
         except ValueError as exc:
-            report["errors"].append(str(exc))
-            report["status"] = "blocked"
+            if not any(item["issues"] for item in report["rows"]):
+                report["errors"].append(str(exc))
+            refresh(report)
     # Include verification scope and exclusions. Avoid volatile native log text.
     report["approval"] = digest({k: v for k, v in report.items() if k not in ("native_check", "approval")})
     return report, data, inv
@@ -282,24 +291,32 @@ def _changes(report, data, inv):
 
 
 def validate_targets(folder, report, jobs=()):
-    items = []
+    items, owners = [], []
     for field in report["rows"]:
         if field["state"] != "edit" or field["field"] in TEXT:
             continue
         addr = parse(field["driver"], field["normalized"], field["width"])
         items.append(dict(address=addr.normalized, bit=field["width"] == 1))
+        owners.append(field)
         if addr.width == 32:
             from dataclasses import replace
             items.append(dict(address=replace(addr, value=addr.value+1, width=16).normalized, bit=False))
+            owners.append(field)
     texts = [j for j in jobs if j["field"] == "text"]
     if not items and not texts:
         return []
     native = _call("validate", folder=folder, items=items, texts=texts)
     validated = native["items"]
     require(len(items) == len(validated), "Native parser returned incomplete results")
-    for candidate, found in zip(items, validated):
-        require(candidate["address"] == found["input"] == found["normalized"],
-                f"原生解析未通过 / rejected or normalized differently: {candidate['address']}")
+    failures = []
+    for candidate, found, field in zip(items, validated, owners, strict=True):
+        address = candidate["address"]
+        if address != found.get("input") or address != found.get("normalized"):
+            message = f"原生解析未通过 / rejected or normalized differently: {address}"
+            field.setdefault("issues", []).append(message)
+            failures.append(message)
+    if failures:
+        raise ValueError(failures[0])
     require(len(native["texts"]) == len(texts), "Incomplete text measurements")
     return native["texts"]
 
@@ -311,9 +328,14 @@ def _area(a, b):
 
 
 def _text_layout(report, data, inv, measured):
-    """Pin a single-line text resize in the approval. Block new overlap or clipping."""
+    """Check every resized text field so one preview can locate all rejected edits."""
     sizes = {(m["screen_type"], m["screen"], m["index"]): m for m in measured}
-    changed = {}
+    changed, origins, failures = {}, {}, []
+
+    def reject(item, message):
+        item.setdefault("issues", []).append(message)
+        failures.append(message)
+
     for item in report["rows"]:
         if item["state"] != "edit" or item["field"] != "text":
             continue
@@ -321,25 +343,35 @@ def _text_layout(report, data, inv, measured):
         page = data["pages"][pg]
         part = page["parts"][idx]
         info = sizes.get((page["screen_type"], page["screen"], idx))
-        reason = item["key"] + " check text layout"
-        require(info and info["height"] == part["height"] and info["width"]
-                and info["width"] > 0, reason)
+        reason = item["key"] + " 文字布局 / check text layout"
+        if not info or info["height"] != part["height"] or not info["width"] or info["width"] <= 0:
+            reject(item, reason + " (高度变化或测量失败 / height changed or missing measurement)")
+            continue
         if part["width"] == info["width"]:
             continue
-        require(page["screen_type"] == "Base", reason + " (window resize disabled)")
-        require(part["x"] >= 0 and part["x"] + info["width"] <= data["hardware"]["width"],
-                reason + " (outside screen)")
+        if page["screen_type"] != "Base":
+            reject(item, reason + " (窗口文字暂不调整宽度 / window resize disabled)")
+            continue
+        if part["x"] < 0 or part["x"] + info["width"] > data["hardware"]["width"]:
+            reject(item, reason + f" ({info['width']} px 超出画面 / outside screen)")
+            continue
         item.update(old_width=part["width"], new_width=info["width"])
         item["note"] += f' · 文字宽度 / width {part["width"]} → {info["width"]} px'
         changed[pg, idx] = dict(part, width=info["width"])
+        origins[pg, idx] = item
     for (pg, idx), new in changed.items():
         page = data["pages"][pg]
         old = page["parts"][idx]
         for n, other in enumerate(page["parts"]):
             if n == idx or other["type"] in ("rectangle", "circle", "line"):
                 continue
-            require(_area(new, changed.get((pg, n), other)) <= _area(old, other),
-                    f'B{page["screen"]} text {idx} increases overlap with part {n}')
+            if _area(new, changed.get((pg, n), other)) > _area(old, other):
+                other_id = other.get("parts_id") or f"@{n}"
+                reject(origins[pg, idx], f'文字加宽后重叠 / B{page["screen"]} text {idx} increases overlap '
+                       f'with part {other_id}')
+                break
+    if failures:
+        raise ValueError(failures[0])
 
 
 def _same_pages(expected, actual):
@@ -362,12 +394,20 @@ def _same_pages(expected, actual):
     return issues
 
 
-def apply(project, workbook, folder, approval):
+def apply(project, workbook, folder, approval, *, acknowledge_review=False, reference=None, **policy):
     src, folder = Path(project), Path(folder)
-    report, data, inv = native_preview(src, workbook)
+    report, data, inv = native_preview(src, workbook, reference=reference, **policy)
     require(report["approval"] == approval, "Preview is stale or not approved")
     require(report["status"] == "preview" and report["changes"], "Blocked or empty plan")
+    require(not report.get("needs_review") or acknowledge_review is True,
+            "待核项未确认 / review flagged rows and set acknowledge_review only after checking")
+    report["review_acknowledged"] = bool(report.get("needs_review"))
     jobs, expected = _changes(report, data, inv)
+    return write_checked(src, folder, report, jobs, expected, lambda r, _, i: audit(r, i.rows))
+
+
+def write_checked(src, folder, report, jobs, expected, compare_fields):
+    """One commit path for address, text and property plans. Stage, reopen, then publish."""
     folder.mkdir(parents=True, exist_ok=False)
     result = dict(report, verification_kind="native_readback", status="failed",
                   mismatches=1, errors=["Incomplete verification"])
@@ -382,10 +422,11 @@ def apply(project, workbook, folder, approval):
             staged = tmp / "result.prx"
             actual, checksum = snapshot(staged)
             readback = inventory(actual)
-            result = audit(report, readback.rows)
+            result = compare_fields(report, actual, readback)
             result["verification_kind"] = "native_readback"
             unforeseen = _same_pages(expected, actual) + readback.blockers
             result["errors"].extend(unforeseen)
+            result["batch_errors"] = len(result["errors"])
             result["mismatches"] += len(unforeseen)
             result["native_check"] = actual["check"]
             if result["mismatches"]:

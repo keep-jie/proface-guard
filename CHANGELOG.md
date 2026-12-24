@@ -1,5 +1,14 @@
 # Changelog / 版本记录
 
+## v0.2.0 · 2026-12-24
+
+- 从空白导出模板生成批量草案，支持区域偏移、中文文字规则、精确保留名单、两列地址表、十列轴表和五列字段表。重叠时可选择保留各方并复查连锁占用。
+- 支持独立点表核对、按 G 列定位、同址漏改和加减基准分离提醒、命令与反馈顺序检查和标签宽度估算。允许显式补设备名前缀和受限的三菱 D/ZR 整字迁移。
+- 在可识别的基础画面上，部件属性可单独导出、批改、预检并生成回读副本。支持位置、部分尺寸、标准开关灯颜色、简单字开关常数和加减方向。
+- Added `guard_bulk_plan`, `guard_import_map`, `guard_consistency_check` and `guard_report` to all modes. Full installations add `guard_parts` and `guard_part_edit`. An opt-in server adds `guard_part_apply`. Portable, default and opt-in catalogs now list 10, 13 and 16 tools.
+- The spreadsheet tutorial includes a clean export and a two-column map. GP-4601T starter previews flag incompatible decimal display dimensions before composition.
+- **Migration**　Create fresh previews. v0.2.0 uses schema 2 for edit reports. Check `needs_review` and review flagged rows before applying. Explicit options and independent reference inputs must match. The previous Changes layout remains readable. Properties use a separate Parts sheet. See [upgrade instructions](docs/setup.md#upgrading-to-v020).
+
 ## v0.1.2 · 2026-12-23
 
 - 公开每个 MCP 工具的完整名称、参数、用途和文件写入范围。新增 `guard.py tools`，查看清单和解析单个地址只需 Python 标准库。

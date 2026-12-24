@@ -19,9 +19,10 @@ def manifest():
         "name": "proface-guard-portable",
         "display_name": "Proface Guard · Offline PLC and Excel review",
         "version": __version__,
-        "description": "Check PLC addresses and Excel changes for Pro-face GP-Pro EX offline.",
+        "description": "Plan offline Pro-face GP-Pro EX batch changes from Excel point lists.",
         "long_description": (
-            "Decode Mitsubishi and Modbus addresses, flag overlapping words and compare Guard "
+            "Import address pairs and axis maps, draft offsets and captions, detect split references, "
+            "decode Mitsubishi and Modbus addresses, flag overlapping words and compare Guard "
             "workbooks. Generate a synthetic tutorial or preview a GP-4601T blueprint. "
             "Requires Python 3.11+ and a private local folder. Creates new files in that folder. "
             "No PRX access, vendor software, network service or PLC connection."

@@ -72,7 +72,7 @@
     {
       "name": "guard_demo",
       "title": "Generate a synthetic Excel tutorial",
-      "description": "Create three sample workbooks and HTML/JSON reports in a new folder. Includes a deliberate D220/D221 overlap and an invalid FX X8. No PRX required.",
+      "description": "Create five workbooks including an inventory and a two-column address map, plus reports. Includes a deliberate D220/D221 overlap and an invalid FX X8. No PRX required.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -103,7 +103,7 @@
     {
       "name": "guard_preview",
       "title": "Preview Excel edits and address conflicts",
-      "description": "Check inventory integrity, radix, widths and overlaps. Save report.html and report.json in a new folder. Spreadsheet checks only.",
+      "description": "Check inventory, overlaps, split references and command/feedback anomalies. Optional D/ZR and independent reference checks. Save report.html and report.json in a new folder. Spreadsheet checks only.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -119,6 +119,22 @@
             "minLength": 1,
             "maxLength": 512,
             "description": "New output folder. Choose a different name for each run. Relative to the private workspace. No links or parent paths."
+          },
+          "allow_d_zr": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to D ↔ ZR only. Same PLC, MIT_SLMP/MIT_QETH, whole 16/32-bit words."
+          },
+          "resolve_short": {
+            "type": "boolean",
+            "default": false,
+            "description": "Resolve a bare G address against its own explicit F device. Never switch PLCs."
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Optional independent map .xlsx. Conflicting specified targets block this plan. Relative to the private workspace. No links or parent paths."
           }
         },
         "required": [
@@ -158,6 +174,22 @@
             "minLength": 1,
             "maxLength": 512,
             "description": "New output folder. Choose a different name for each run. Relative to the private workspace. No links or parent paths."
+          },
+          "allow_d_zr": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to D ↔ ZR only. Same PLC, MIT_SLMP/MIT_QETH, whole 16/32-bit words."
+          },
+          "resolve_short": {
+            "type": "boolean",
+            "default": false,
+            "description": "Resolve a bare G address against its own explicit F device. Never switch PLCs."
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Optional independent map .xlsx. Conflicting specified targets block this plan. Relative to the private workspace. No links or parent paths."
           }
         },
         "required": [
@@ -203,6 +235,310 @@
         "readOnlyHint": false,
         "destructiveHint": false,
         "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_bulk_plan",
+      "title": "Draft batch address and caption changes",
+      "description": "Generate draft.xlsx and review reports. Use area offsets and Chinese text rules, or omit rules to resolve conflicts in an existing plan with conflict_policy=keep. No project is written. Recheck the draft with guard_preview.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workbook": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Complete exported Changes .xlsx. Start with G empty for new rules or imports. Relative to the private workspace. No links or parent paths."
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "New output folder. Choose a different name for each run. Relative to the private workspace. No links or parent paths."
+          },
+          "conflict_policy": {
+            "type": "string",
+            "enum": [
+              "block",
+              "keep"
+            ],
+            "default": "block",
+            "description": "keep clears all sides of overlapping moves and rechecks for cascades."
+          },
+          "zh": {
+            "type": "boolean",
+            "default": false,
+            "description": "Use Chinese Excel column headings."
+          },
+          "allow_d_zr": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to D ↔ ZR only. Same PLC, MIT_SLMP/MIT_QETH, whole 16/32-bit words."
+          },
+          "resolve_short": {
+            "type": "boolean",
+            "default": false,
+            "description": "Resolve a bare G address against its own explicit F device. Never switch PLCs."
+          },
+          "rules": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "Use offsets by area, exact replacements or literal substrings. Filter by screens, parts or fields. keep takes explicit screen/part or screen/part/field IDs. node limits address offsets only.",
+            "properties": {
+              "screens": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "parts": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "fields": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "keep": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "minItems": 1,
+                "uniqueItems": true
+              },
+              "node": {
+                "type": "string"
+              },
+              "offsets": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "integer"
+                }
+              },
+              "replacements": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              },
+              "substrings": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        },
+        "required": [
+          "workbook",
+          "folder"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_import_map",
+      "title": "Match Excel point lists to a Guard export",
+      "description": "Import ordinary address pairs, station/axis tables or exact screen/part/field maps. Check unmatched entries before using draft.xlsx. Keep originals and interlocks unchanged.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workbook": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Complete exported Changes .xlsx. Start with G empty for new rules or imports. Relative to the private workspace. No links or parent paths."
+          },
+          "folder": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "New output folder. Choose a different name for each run. Relative to the private workspace. No links or parent paths."
+          },
+          "conflict_policy": {
+            "type": "string",
+            "enum": [
+              "block",
+              "keep"
+            ],
+            "default": "block",
+            "description": "keep clears all sides of overlapping moves and rechecks for cascades."
+          },
+          "zh": {
+            "type": "boolean",
+            "default": false,
+            "description": "Use Chinese Excel column headings."
+          },
+          "allow_d_zr": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to D ↔ ZR only. Same PLC, MIT_SLMP/MIT_QETH, whole 16/32-bit words."
+          },
+          "resolve_short": {
+            "type": "boolean",
+            "default": false,
+            "description": "Resolve a bare G address against its own explicit F device. Never switch PLCs."
+          },
+          "mapping": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "One visible .xlsx sheet. Old/new addresses, axis table or exact slot map. Relative to the private workspace. No links or parent paths."
+          }
+        },
+        "required": [
+          "workbook",
+          "folder",
+          "mapping"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": false,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_consistency_check",
+      "title": "Check edits against an independent reference",
+      "description": "Read two workbooks. Flag split references, arithmetic bases and possible command/feedback reversals. Only supplied reference roles are checked. No files are created.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "workbook": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Planned Guard .xlsx. Keep original fields in A-F. Edit only column G. Relative to the private workspace. No links or parent paths."
+          },
+          "reference": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "An independent mapping .xlsx. Relative to the private workspace. No links or parent paths."
+          },
+          "allow_d_zr": {
+            "type": "boolean",
+            "default": false,
+            "description": "Opt in to D ↔ ZR only. Same PLC, MIT_SLMP/MIT_QETH, whole 16/32-bit words."
+          },
+          "resolve_short": {
+            "type": "boolean",
+            "default": false,
+            "description": "Resolve a bare G address against its own explicit F device. Never switch PLCs."
+          }
+        },
+        "required": [
+          "workbook",
+          "reference"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      }
+    },
+    {
+      "name": "guard_report",
+      "title": "Read a page of Guard report rows",
+      "description": "Read report.json with optional filters. Return G cells, parts, values and review reasons. Stored reports never authorize changes.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "report": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 512,
+            "description": "Existing report.json. Relative to the private workspace. No links or parent paths."
+          },
+          "view": {
+            "type": "string",
+            "enum": [
+              "issues",
+              "review",
+              "held",
+              "changes",
+              "all"
+            ],
+            "default": "issues",
+            "description": "Select a subset of fields."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 50000,
+            "default": 0,
+            "description": "Zero-based offset within the selected subset."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Rows per page, up to 50."
+          },
+          "where": {
+            "type": "object",
+            "additionalProperties": false,
+            "minProperties": 1,
+            "description": "Exact screen, part and field. contains finds literal text inside the key, old/new/actual value or note.",
+            "properties": {
+              "screen": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "part": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "field": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "contains": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            }
+          }
+        },
+        "required": [
+          "report"
+        ]
+      },
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
         "openWorldHint": false
       }
     }

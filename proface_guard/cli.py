@@ -38,6 +38,45 @@ def parser():
     ap.add_argument("workbook")
     ap.add_argument("folder")
     ap.add_argument("--approve", required=True, help="exact digest from preview --project")
+    bulk = sub.add_parser("bulk-plan", help="fill an exported workbook using scoped rules")
+    mapping = sub.add_parser("import-map", help="draft a plan from an ordinary point list")
+    for command in (bulk, mapping):
+        command.add_argument("workbook")
+        if command is mapping:
+            command.add_argument("mapping")
+        else:
+            command.add_argument("--rules", help="JSON file. Omit to restore conflicts in an existing plan.")
+        command.add_argument("folder")
+        command.add_argument("--zh", action="store_true")
+        command.add_argument("--conflict-policy", choices=["block", "keep"], default="block")
+    check = sub.add_parser("consistency-check", help="compare proposed edits with an independent map")
+    check.add_argument("workbook")
+    check.add_argument("reference")
+    for command in (pre, ap, v, bulk, mapping, check):
+        command.add_argument("--allow-d-zr", action="store_true", help="permit whole-word D/ZR conversions")
+        command.add_argument("--resolve-short", action="store_true", help="use the row's PLC for bare G addresses")
+    for command in (pre, ap, v):
+        command.add_argument("--reference", help="independent old/new, station or slot .xlsx map")
+    ap.add_argument("--acknowledge-review", action="store_true", help="after human review of flagged rows")
+    prop = sub.add_parser("parts", help="export editable component properties")
+    prop.add_argument("project")
+    prop.add_argument("workbook")
+    prop.add_argument("--zh", action="store_true")
+    edit = sub.add_parser("part-edit", help="preview component edits or create a verified copy")
+    edit.add_argument("project")
+    edit.add_argument("folder")
+    picked = edit.add_mutually_exclusive_group(required=True)
+    picked.add_argument("--workbook", help="filled Parts .xlsx")
+    picked.add_argument("--edits", help="JSON file with explicit part edit list")
+    edit.add_argument("--approve", help="provide the part-edit preview digest to write a copy")
+    edit.add_argument("--acknowledge-review", action="store_true", help="after checking flagged properties")
+    rep = sub.add_parser("report", help="read a local report.json page")
+    rep.add_argument("report")
+    rep.add_argument("--view", choices=("all", "issues", "review", "held", "changes"), default="issues")
+    rep.add_argument("--limit", type=int, default=20)
+    rep.add_argument("--offset", type=int, default=0)
+    for key in ("screen", "part", "field", "contains"):
+        rep.add_argument("--" + key, help="literal report filter")
     c = sub.add_parser("compose", help="preview a JSON blueprint or create a new verified project")
     c.add_argument("blueprint")
     c.add_argument("folder")
@@ -70,7 +109,9 @@ def main(argv=None):
 
         from .compose import compose
         from .native import apply, doctor, export_book
-        from .workflow import compose_preview, demo, preview, summary, verify
+        from .workflow import compose_preview, consistency_check, demo, preview, report_page, summary, verify
+        from .files import json_input
+        policy = {k: v for k, v in vars(args).items() if k in ("allow_d_zr", "resolve_short", "reference")}
         if cmd == "doctor":
             result = doctor()
         elif cmd == "demo":
@@ -78,19 +119,57 @@ def main(argv=None):
         elif cmd == "export":
             result = export_book(args.project, args.workbook, args.zh)
         elif cmd == "preview":
-            result = preview(args.workbook, args.folder, args.project)
+            result = preview(args.workbook, args.folder, args.project, **policy)
+        elif cmd in ("bulk-plan", "import-map"):
+            from .bulk import draft
+            rules = json_input(args.rules) if getattr(args, "rules", None) else None
+            result = draft(args.workbook, args.folder, rules=rules, mapping=getattr(args, "mapping", None),
+                           zh=args.zh, conflict_policy=args.conflict_policy, **policy)
+        elif cmd == "consistency-check":
+            result = consistency_check(args.workbook, **policy)
+        elif cmd == "parts":
+            from .properties import export_parts
+            result = export_parts(args.project, args.workbook, args.zh)
+        elif cmd == "part-edit":
+            from .properties import part_apply, part_preview
+            edits = json_input(args.edits) if args.edits else None
+            if args.approve is None:
+                result = part_preview(args.project, args.folder, args.workbook, edits)
+            else:
+                result = part_apply(args.project, args.folder, args.approve, args.workbook, edits,
+                                    args.acknowledge_review)
+        elif cmd == "report":
+            filters = {key: getattr(args, key) for key in ("screen", "part", "field", "contains")
+                       if getattr(args, key) is not None}
+            result = report_page(args.report, args.view, args.offset, args.limit, filters or None)
         elif cmd == "verify":
-            result = verify(args.workbook, args.observed, args.folder)
+            result = verify(args.workbook, args.observed, args.folder, **policy)
         elif cmd == "compose":
             if args.approve is None:
                 result = compose_preview(args.blueprint, args.folder)
             else:
                 result = compose(args.blueprint, args.folder, args.approve)
         elif cmd == "apply":
-            result = apply(args.project, args.workbook, args.folder, args.approve)
+            result = apply(args.project, args.workbook, args.folder, args.approve,
+                           acknowledge_review=args.acknowledge_review, **policy)
         else:
             raise ValueError("Unknown operation")
-        print(json.dumps(summary(result), ensure_ascii=False, indent=2))
+        concise = summary(result)
+        if hasattr(args, "folder"):
+            from pathlib import Path
+            folder = Path(args.folder)
+            concise["folder"] = str(folder)
+            if cmd == "demo":
+                concise.update(inventory=str(folder / "inventory.xlsx"), mapping=str(folder / "address-map.xlsx"),
+                               html=str(folder / "blocked" / "report.html"),
+                               report=str(folder / "blocked" / "report.json"))
+            if "rows" in result:
+                concise.update(html=str(folder / "report.html"), report=str(folder / "report.json"))
+            if "draft" in result:
+                concise["draft"] = str(folder / result["draft"])
+            if result.get("native_verified"):
+                concise["verified_project"] = str(folder / "verified.prx")
+        print(json.dumps(concise, ensure_ascii=False, indent=2))
         if cmd == "doctor" and args.native_required and not result["native_ready"]:
             return 3
         if result.get("status") in ("blocked", "failed") or result.get("blockers"):

@@ -1,5 +1,6 @@
 """Reproducible local install. No elevation, no machine-wide package changes."""
 import argparse
+import hashlib
 import os
 from pathlib import Path
 import shutil
@@ -17,7 +18,59 @@ def run(*args, **opts):
     return subprocess.run(list(args), check=True, **opts)
 
 
-def codex_setup():
+SKILL_FILES = (Path("SKILL.md"), Path("agents/openai.yaml"))
+PREVIOUS_SKILL = (
+    "60e410039d20b3ac0413796adb502c3f22469f1e6c527cf2cac0a3dbda0ec96b",
+    "bf36597df8aca9b6f4ebe4f2d11c996824ab893cd306ab1297c7cdfed6b643c6",
+)
+
+
+def install_skill(home, skill, upgrade=False):
+    """Upgrade only the unmodified v0.1.2 files. Keep the backup outside discovery."""
+    dest = home / "skills" / "proface-guard"
+    files = SKILL_FILES
+    if dest.is_symlink() or dest.resolve() != home.resolve() / "skills" / "proface-guard":
+        raise RuntimeError("Refusing linked Skill directory")
+    if not dest.exists():
+        dest.mkdir(parents=True)
+        (dest / "agents").mkdir()
+        for f in files:
+            shutil.copyfile(skill / f, dest / f)
+        return
+    if any(not (dest / f).is_file() or (dest / f).is_symlink() or
+           (dest / f).resolve() != dest.resolve() / f for f in files):
+        raise RuntimeError("Incomplete or linked Skill. Kept unchanged.")
+    original = [(dest / f).read_bytes() for f in files]
+    updated = [(skill / f).read_bytes() for f in files]
+    if original == updated:
+        return
+    hashes = tuple(hashlib.sha256(b.replace(b"\r\n", b"\n")).hexdigest() for b in original)
+    if not upgrade or hashes != PREVIOUS_SKILL:
+        raise RuntimeError("Existing proface-guard Skill differs. Kept unchanged. "
+                           "Use --codex --upgrade-skill for unmodified v0.1.2 Skills only.")
+    backup = Path(tempfile.mkdtemp(prefix="proface-guard-v0.1.2-", dir=home))
+    (backup / "agents").mkdir()
+    for f, raw in zip(files, original):
+        (backup / f).write_bytes(raw)
+    print("Previous Skill backup", backup)
+    with tempfile.TemporaryDirectory(dir=dest, prefix=".upgrade-") as temp:
+        staging = Path(temp)
+        replaced = []
+        try:
+            for f, before, after in zip(files, original, updated):
+                if (dest / f).read_bytes() != before:
+                    raise RuntimeError("Skill changed during upgrade")
+                (staging / f.name).write_bytes(after)
+                os.replace(staging / f.name, dest / f)
+                replaced.append(f)
+        except Exception:
+            for f in replaced:
+                shutil.copyfile(backup / f, staging / f.name)
+                os.replace(staging / f.name, dest / f)
+            raise
+
+
+def codex_setup(upgrade=False):
     import tomllib
     command = shutil.which("codex")
     if not command:
@@ -38,17 +91,7 @@ def codex_setup():
         if server.get("command") != args[0] or server.get("args") != args[1:]:
             raise RuntimeError("A different proface_guard configuration already exists. Kept unchanged.")
     skill = BASE / "skills" / "proface-guard"
-    dest = home / "skills" / "proface-guard"
-    files = [Path("SKILL.md"), Path("agents/openai.yaml")]
-    if dest.exists():
-        if any(not (dest / f).is_file() or (dest / f).read_bytes() != (skill / f).read_bytes()
-               for f in files):
-            raise RuntimeError("Existing proface-guard Skill differs. Kept unchanged.")
-    else:
-        dest.mkdir(parents=True)
-        (dest / "agents").mkdir()
-        for f in files:
-            shutil.copyfile(skill / f, dest / f)
+    install_skill(home, skill, upgrade)
     if name not in current:
         run(command, "mcp", "add", name, "--", *args)
     blueprint = root / "starter.json"
@@ -66,7 +109,10 @@ def main():
     parser.add_argument("--wheelhouse", type=Path, help="install offline from an existing wheel directory")
     parser.add_argument("--no-native", action="store_true", help="spreadsheet-only installation")
     parser.add_argument("--codex", action="store_true", help="also register the Skill and restricted MCP")
+    parser.add_argument("--upgrade-skill", action="store_true", help="back up and replace an unmodified v0.1.2 Skill")
     args = parser.parse_args()
+    if args.upgrade_skill and not args.codex:
+        parser.error("--upgrade-skill requires --codex")
     if VENV.is_symlink() or VENV.resolve().parent != BASE:
         raise RuntimeError("Refusing linked environment")
     if not VENV.exists():
@@ -86,7 +132,7 @@ def main():
     with tempfile.TemporaryDirectory(prefix="guard-install-") as temp:
         run(*ENTRY, "demo", str(Path(temp) / "test"))
     if args.codex:
-        codex_setup()
+        codex_setup(args.upgrade_skill)
     print("Ready. Try guard.cmd demo review --zh" if os.name == "nt"
           else "Ready. Try .venv/bin/python -I guard.py demo review")
 

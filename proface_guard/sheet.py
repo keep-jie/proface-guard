@@ -25,6 +25,8 @@ XLSX_DIRS = {"_rels/", "docprops/", "xl/", "xl/_rels/", "xl/tables/", "xl/theme/
 PRINT_REL = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/printerSettings"
 PRINT_TYPE = "application/vnd.openxmlformats-officedocument.spreadsheetml.printerSettings"
 HEADERS = ("画面", "部件", "字段", "驱动", "位宽", "旧值", "新值", "备注")
+PART_HEADERS = ("画面", "部件", "属性", "部件类型", "索引", "旧值", "新值", "备注")
+PART_COLUMNS = ("screen", "part", "property", "type", "index", "old", "new", "note")
 
 
 def spreadsheet_info():
@@ -46,7 +48,7 @@ def _print_settings(archive, parts, links):
         require((declared or defaults) == [PRINT_TYPE], "Unexpected printer settings type")
 
 
-def _xlsx(raw):
+def _xlsx(raw, *, last_column="H"):
     require(len(raw) <= MAX_BYTES, "XLSX exceeds 16 MiB")
     try:
         with ZipFile(BytesIO(raw)) as z:
@@ -85,13 +87,16 @@ def _xlsx(raw):
                 if name.startswith("xl/worksheets/") and name.endswith(".xml"):
                     for _, element in ElementTree.iterparse(z.open(info), events=("end",)):
                         tag = element.tag.rsplit("}", 1)[-1]
-                        require(tag not in ("f", "mergeCell"), "禁止公式或合并单元格 / use literal values")
+                        require(tag not in ("f", "mergeCell"), "禁止公式或合并单元格，请复制后选择性粘贴为值 / use literal values")
                         if tag in ("row", "col"):
                             require(element.get("hidden", "0") not in ("true", "1"),
-                                    "Unhide all columns and rows first")
+                                    "请取消筛选并显示所有行列 / Unhide all columns and rows first")
                         if tag == "c":
-                            ref = re.fullmatch(r"([A-H])([1-9][0-9]{0,4})", element.get("r", ""))
-                            require(ref and int(ref[2]) <= 50001, "Data outside A1:H50001")
+                            ref = re.fullmatch(r"([A-Z])([1-9][0-9]{0,4})", element.get("r", ""))
+                            require(ref and ref[1] <= last_column and int(ref[2]) <= 50001,
+                                    f"Data outside A1:{last_column}50001" +
+                                    ("。普通点表用 guard_import_map，部件属性用 guard_part_edit"
+                                     if last_column == "H" else ""))
                         element.clear()
             _print_settings(z, print_parts, print_links)
     except BadZipFile as exc:
@@ -148,7 +153,7 @@ def _inventory(book, rows):
     return Book(rows, origin, "matched")
 
 
-def read_inventory(path):
+def read_inventory(path, *, properties=False):
     """Read one snapshot, retaining a mismatch for structured preview diagnostics."""
     path = Path(path)
     require(path.suffix.lower() == ".xlsx" and path.stat().st_size <= MAX_BYTES,
@@ -157,14 +162,18 @@ def read_inventory(path):
     _xlsx(raw)
     book = load_workbook(BytesIO(raw), read_only=True, data_only=False, keep_links=False)
     try:
-        require(book.sheetnames in (["Changes"], ["Changes", "Source"]),
-                "Expected Changes and optional Source sheets only")
+        if properties:
+            require(book.sheetnames == ["Parts", "Source"], "请先导出部件属性表 / use guard_parts")
+        else:
+            require(book.sheetnames in (["Changes"], ["Changes", "Source"]),
+                    "普通点表请配合导出清单使用 guard_import_map / Expected Changes and optional Source sheets only")
         require(all(ws.sheet_state == "visible" for ws in book), "Unhide all sheets first")
-        sheet = book["Changes"]
+        sheet = book["Parts" if properties else "Changes"]
         sheet.reset_dimensions()
         records = sheet.iter_rows(max_col=len(COLUMNS))
         header = tuple(cell.value for cell in next(records, []))
-        require(header in (COLUMNS, HEADERS), "Header mismatch: " + ", ".join(COLUMNS))
+        require(header in ((PART_COLUMNS, PART_HEADERS) if properties else (COLUMNS, HEADERS)),
+                "Header mismatch. 普通点表请使用 guard_import_map / keep original headers")
         rows = []
         for n, cells in enumerate(records, 2):
             values = [cell.value if cell.value is not None else "" for cell in cells]
@@ -174,8 +183,13 @@ def read_inventory(path):
                     f"Row {n}: use literal values only")
             require(n == len(rows)+2, f"Remove blank rows before row {n}")
             width = values[4]
-            require(isinstance(width, (int, str)) and str(width) in ("0", "1", "16", "32"),
-                    f"Row {n}: width must be 0/1/16/32")
+            if properties:
+                require(type(width) is int and 0 <= width <= 1000000, f"Row {n}: invalid part index")
+                if type(values[6]) is int:
+                    values[6] = str(values[6])
+            else:
+                require(isinstance(width, (int, str)) and str(width) in ("0", "1", "16", "32"),
+                        f"Row {n}: width must be 0/1/16/32")
             values[4] = int(width)
             require(all(isinstance(value, str) for i, value in enumerate(values) if i != 4),
                     f"Row {n}: text cells required. Do not lose leading zeroes.")
@@ -193,19 +207,44 @@ def read_book(path):
     return book.rows, book.source
 
 
-def write_book(path, rows, source="", chinese=False):
+def write_example_map(path, chinese=False):
+    """A two-column address list, intentionally separate from an exported inventory."""
+    book = Workbook()
+    book.properties.creator = "Proface Guard"
+    sheet = book.active
+    sheet.title = "Mapping"
+    sheet.freeze_panes = "A2"
+    sheet.append(["原地址", "新地址"] if chinese else ["old", "new"])
+    sheet.append(["D100", "D220"])
+    sheet.append(["D110", "D230"])
+    for i, color in enumerate(("15324B", "087D72"), 1):
+        sheet.column_dimensions[get_column_letter(i)].width = 28
+        sheet.cell(1, i).font = Font(bold=True, color="FFFFFF")
+        sheet.cell(1, i).fill = PatternFill("solid", fgColor=color)
+        for n in (2, 3):
+            sheet.cell(n, i).number_format = "@"
+    stream = BytesIO()
+    book.save(stream)
+    book.close()
+    raw = stream.getvalue()
+    _xlsx(raw)
+    output(path, raw)
+
+
+def write_book(path, rows, source="", chinese=False, *, properties=False):
     require(Path(path).suffix.lower() == ".xlsx", "Expected .xlsx output")
     require(not source or re.fullmatch("[0-9a-f]{64}", source), "Invalid source hash")
     require(0 < len(rows) <= 50000, "No supported fields, or over 50000 rows")
     book = Workbook()
     book.properties.creator = "Proface Guard"
     sheet = book.active
-    sheet.title = "Changes"
+    sheet.title = "Parts" if properties else "Changes"
     sheet.freeze_panes = "C2"
     sheet.sheet_view.showGridLines = False
     sheet.sheet_properties.tabColor = "0D9488"
     sheet.row_dimensions[1].height = 26
-    sheet.append(HEADERS if chinese else COLUMNS)
+    sheet.append((PART_HEADERS if chinese else PART_COLUMNS) if properties else
+                 (HEADERS if chinese else COLUMNS))
     for index, size in enumerate([14, 20, 26, 19, 12, 35, 35, 40], 1):
         sheet.column_dimensions[get_column_letter(index)].width = size
         c = sheet.cell(1, index)

@@ -22,8 +22,8 @@ from tools.sync_catalog import catalogs
 
 ROOT = Path(__file__).resolve().parents[1]
 CLI = [sys.executable, "-I", "-S", "-B", "-X", "utf8", str(ROOT / "guard.py")]
-MODES = [((), "tools.json", 7), (("--portable",), "docs/tools-portable.json", 6),
-         (("--allow-write",), "docs/tools-with-write.json", 9)]
+MODES = [((), "tools.json", 13), (("--portable",), "docs/tools-portable.json", 10),
+         (("--allow-write",), "docs/tools-with-write.json", 16)]
 WHEELS = os.environ.get("GUARD_WHEELHOUSE")
 
 
@@ -106,7 +106,7 @@ class Catalog(unittest.TestCase):
             self.assertEqual(len({t["name"] for t in tools}), count)
             for t in tools:
                 with self.subTest(mode=options, name=t["name"]):
-                    self.assertRegex(t["name"], r"^guard_[a-z]+$")
+                    self.assertRegex(t["name"], r"^guard_[a-z]+(?:_[a-z]+)*$")
                     self.assertTrue(t["title"] and t["description"])
                     schema = t["inputSchema"]
                     self.assertEqual(schema["type"], "object")
@@ -114,13 +114,18 @@ class Catalog(unittest.TestCase):
                     self.assertLessEqual(set(schema["required"]), schema["properties"].keys())
                     for prop in schema["properties"].values():
                         self.assertTrue(prop["description"])
-                    read = t["name"] in {"guard_address", "guard_doctor"}
+                    read = t["name"] in {"guard_address", "guard_doctor", "guard_consistency_check", "guard_report"}
                     self.assertEqual(t["annotations"], dict(readOnlyHint=read, idempotentHint=read,
                                                              openWorldHint=False, destructiveHint=False))
-        for readme in ("README.md", "README.en.md"):
+        for readme in ("README.md", "README.en.md", "docs/setup.md"):
             content = (ROOT / readme).read_text(encoding="utf-8")
             for tool in definitions(write=True):
                 self.assertIn(tool["name"], content, (readme, tool["name"]))
+
+    def test_portable_documentation_matches_live_edition(self):
+        doc = (ROOT / "docs/portable.md").read_text(encoding="utf-8")
+        for tool in definitions(portable=True):
+            self.assertIn(tool["name"], doc)
 
     def test_schema_objects_do_not_leak_mutations_between_sessions(self):
         schema = definitions()[1]["inputSchema"]
@@ -132,7 +137,7 @@ class Catalog(unittest.TestCase):
         for tool in definitions(write=True):
             schema = tool["inputSchema"]
             for key, field in schema["properties"].items():
-                if field["type"] != "string" or key in {"driver", "raw", "approval"}:
+                if field["type"] != "string" or key in {"driver", "raw", "approval", "conflict_policy", "view"}:
                     continue
                 found.add(key)
                 args = {k: "inside" for k in schema["required"]}
@@ -145,7 +150,8 @@ class Catalog(unittest.TestCase):
         self.assertEqual(list(self.root.iterdir()), [])
 
     def test_portable_mode_rejects_prx_paths_and_write_flags(self):
-        for name in ["guard_export", "guard_apply", "guard_compose"]:
+        for name in ["guard_export", "guard_apply", "guard_compose", "guard_parts",
+                     "guard_part_edit", "guard_part_apply"]:
             with self.assertRaisesRegex(ValueError, "unavailable"):
                 invoke(name, {}, self.root, portable=True)
         with self.assertRaisesRegex(ValueError, "extra"):
@@ -184,7 +190,15 @@ class Catalog(unittest.TestCase):
             ("guard_verify", dict(workbook="trial/changes.xlsx", observed="trial/sample-readback.xlsx",
                                   folder="compared")),
             ("guard_blueprint", dict(blueprint="starter.json", folder="preview")),
+            ("guard_import_map", dict(workbook="trial/inventory.xlsx", mapping="trial/address-map.xlsx",
+                                      folder="via-map")),
+            ("guard_bulk_plan", dict(workbook="trial/inventory.xlsx", folder="via-rules",
+                                     rules={"node": "PLC1", "offsets": {"D": 120},
+                                            "replacements": {"OK": "Ready"}})),
+            ("guard_consistency_check", dict(workbook="via-rules/draft.xlsx", reference="trial/address-map.xlsx")),
+            ("guard_report", dict(report="via-map/report.json", view="changes", limit=1)),
             ("guard_export", {}), ("guard_apply", {}), ("guard_compose", {}),
+            ("guard_parts", {}), ("guard_part_edit", {}), ("guard_part_apply", {}),
         ])
         self.assertEqual(init["result"]["serverInfo"]["version"], __version__)
         self.assertEqual(live["result"], load("docs/tools-portable.json"))
@@ -198,7 +212,13 @@ class Catalog(unittest.TestCase):
         self.assertFalse(compared["native_verified"])
         self.assertEqual((compared["mismatches"], plan["count"]), (0, 10))
         self.assertTrue((work / "blocked/report.html").is_file())
-        self.assertEqual([r["error"]["code"] for r in calls[6:]], [-32602] * 3)
+        self.assertFalse(any(r["result"]["isError"] for r in calls[6:10]))
+        by_map, by_rules, checked, page = [r["result"]["structuredContent"] for r in calls[6:10]]
+        self.assertEqual((by_map["changes"], by_rules["changes"], checked["blocked"]), (2, 3, 0))
+        self.assertEqual((page["total"], page["next_offset"]), (2, 1))
+        self.assertEqual((sample["inventory"], sample["mapping"]),
+                         ("trial/inventory.xlsx", "trial/address-map.xlsx"))
+        self.assertEqual([r["error"]["code"] for r in calls[10:]], [-32602] * 6)
 
     @unittest.skipUnless(WHEELS, "set GUARD_WHEELHOUSE to the pinned wheel directory")
     def test_bundle_rejects_modified_wheel(self):

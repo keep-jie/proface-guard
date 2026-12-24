@@ -2,18 +2,18 @@
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.keep-jie/proface-guard",
   "title": "Proface Guard Portable",
-  "description": "Offline Pro-face HMI review for PLC addresses, Excel overlaps and GP-4601T blueprints.",
-  "version": "0.1.2",
+  "description": "Draft PLC address and label changes, import Excel maps and flag HMI conflicts offline.",
+  "version": "0.2.0",
   "repository": {
     "url": "https://github.com/keep-jie/proface-guard",
     "source": "github"
   },
-  "websiteUrl": "https://github.com/keep-jie/proface-guard/blob/v0.1.2/docs/portable.md",
+  "websiteUrl": "https://github.com/keep-jie/proface-guard/blob/v0.2.0/docs/portable.md",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/keep-jie/proface-guard/releases/download/v0.1.2/proface-guard-portable-v0.1.2.mcpb",
-      "fileSha256": "cc081bef3d14dfc6b45d80b9c03d5feaa725586bdf0aa3962d131d75a73ed1b0",
+      "identifier": "https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-portable-v0.2.0.mcpb",
+      "fileSha256": "ef03b7fdb8882c26df3bc624b3cce47703492a29ef09f5e0c18d6104a0df1ec9",
       "transport": {
         "type": "stdio"
       }
