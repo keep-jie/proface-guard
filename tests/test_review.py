@@ -1,7 +1,7 @@
 """Regression tests for workbook completeness, device names and evidence scope."""
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from dataclasses import replace
-from io import StringIO
+from io import BytesIO, StringIO, TextIOWrapper
 import json
 from pathlib import Path
 import tempfile
@@ -50,6 +50,31 @@ class SpreadsheetReview(unittest.TestCase):
         request = dict(jsonrpc="2.0", id=2, method="tools/call",
                        params=dict(name="guard_" + name, arguments=args))
         return self.server.request(request)["result"]
+
+    def test_cli_json_preserves_unicode_in_redirected_reports(self):
+        for encoding in ("cp1252", "gbk", "utf-8"):
+            target = self.root / ("演示-" + encoding)
+            with self.subTest(encoding=encoding), TextIOWrapper(
+                    BytesIO(), encoding=encoding, write_through=True) as out:
+                with redirect_stdout(out), redirect_stderr(StringIO()):
+                    rc = main(["demo", str(target), "--zh"])
+                self.assertEqual(rc, 0)
+                raw = out.buffer.getvalue()
+                self.assertEqual(json.loads(raw)["folder"], str(target))
+                if encoding == "utf-8":
+                    self.assertIn("演示".encode(), raw)
+                self.assertTrue((target / "inventory.xlsx").is_file())
+
+    def test_cli_json_preserves_address_and_error_on_legacy_streams(self):
+        with (TextIOWrapper(BytesIO(), encoding="cp1252", write_through=True) as out,
+              TextIOWrapper(BytesIO(), encoding="cp1252", write_through=True) as err,
+              redirect_stdout(out), redirect_stderr(err)):
+            self.assertEqual(main(["address", "MITFXETH", "[工位]X10", "1"]), 0)
+            self.assertEqual(main(["address", "MITFXETH", "[工位]X8", "1"]), 2)
+            self.assertEqual(json.loads(out.buffer.getvalue())["node"], "工位")
+            failure = json.loads(err.buffer.getvalue())
+            self.assertEqual(failure["type"], "ValueError")
+            self.assertIn("[工位]X8", failure["error"])
 
     def test_retained_collision_and_deleted_owner(self):
         path = self.root / "collision.xlsx"

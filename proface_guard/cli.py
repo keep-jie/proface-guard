@@ -7,6 +7,15 @@ from . import __version__
 from .address import inspect_address, PROFILES
 
 
+def _emit_json(payload, *, error=False):
+    # Redirected Windows streams may use a local code page even with python -I.
+    # JSON escapes keep the data lossless and readable by UTF-8 consumers.
+    stream = sys.stderr if error else sys.stdout
+    encoding = (getattr(stream, "encoding", None) or "utf-8").lower()
+    escape = encoding not in ("utf-8", "utf8", "utf-8-sig")
+    print(json.dumps(payload, ensure_ascii=escape, indent=None if error else 2), file=stream)
+
+
 def parser():
     p = argparse.ArgumentParser(prog="proface-guard", description="Offline GP-Pro EX change review")
     p.add_argument("--version", action="version", version=__version__)
@@ -104,7 +113,7 @@ def main(argv=None):
             return serve(args.root, args.allow_write, portable=args.portable)
         if cmd == "address":
             result = inspect_address(args.driver, args.raw, args.width, args.offset)
-            print(json.dumps(result, ensure_ascii=False, indent=2))
+            _emit_json(result)
             return 0
 
         from .compose import compose
@@ -169,7 +178,7 @@ def main(argv=None):
                 concise["draft"] = str(folder / result["draft"])
             if result.get("native_verified"):
                 concise["verified_project"] = str(folder / "verified.prx")
-        print(json.dumps(concise, ensure_ascii=False, indent=2))
+        _emit_json(concise)
         if cmd == "doctor" and args.native_required and not result["native_ready"]:
             return 3
         if result.get("status") in ("blocked", "failed") or result.get("blockers"):
@@ -179,6 +188,5 @@ def main(argv=None):
         print(json.dumps({"error": "Run install.py and use its virtual environment."}), file=sys.stderr)
         return 2
     except Exception as exc:
-        print(json.dumps(dict(error=str(exc), type=type(exc).__name__), ensure_ascii=False),
-              file=sys.stderr)
+        _emit_json(dict(error=str(exc), type=type(exc).__name__), error=True)
         return 2
