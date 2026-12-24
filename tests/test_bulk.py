@@ -1,13 +1,12 @@
 from dataclasses import replace
 import json
-from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
 
 from openpyxl import Workbook
 
 from proface_guard.bulk import draft
-from proface_guard.mcp import invoke
+from proface_guard.mcp import invoke, workspace
 from proface_guard.plan import Row, audit, fixture_readback, plan
 from proface_guard.sheet import read_book, read_inventory, write_book
 from proface_guard.workflow import consistency_check, preview, report_page, summary, verify
@@ -85,7 +84,8 @@ class Drafts(TestCase):
     def setUp(self):
         folder = TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.root = Path(folder.name)
+        # Use the server's canonical root even when Windows TEMP uses an 8.3 alias.
+        self.root = workspace(folder.name)
         self.book = self.root / "template.xlsx"
         self.table = self.root / "map.xlsx"
         self.out = self.root / "result"

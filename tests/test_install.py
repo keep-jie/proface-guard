@@ -13,7 +13,8 @@ class Upgrade(TestCase):
     def setUp(self):
         tmp = TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        root = Path(tmp.name)
+        # Match the resolved BASE used by install.py, including short Windows paths.
+        root = Path(tmp.name).resolve(strict=True)
         self.home = root / "local"
         self.package = root / "package"
         self.dest = self.home / "skills" / "proface-guard"
