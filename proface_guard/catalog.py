@@ -67,7 +67,8 @@ def _policy(*, reference=False):
         resolve_short=dict(type="boolean", default=False,
                            description="Resolve a bare G address against its own explicit F device. Never switch PLCs."))
     if reference:
-        items["reference"] = _path("Optional independent map .xlsx. Conflicting specified targets block this plan.")
+        items["reference"] = _path("Optional independent map .xlsx. Wrong or omitted changes block the plan. "
+                                   "Changes outside the map require review.")
     return items
 
 
@@ -136,20 +137,22 @@ def _review_tools(portable):
              inputSchema=_draft(mapping=True), annotations=_hints()),
         Tool(name="guard_consistency_check", title="Check edits against an independent reference",
              description="Read two workbooks. Flag split references, arithmetic bases and possible command/feedback "
-                         "reversals. Only supplied reference roles are checked. No files are created.",
+                         "reversals. Distinguish wrong, omitted and uncovered changes. No files are created.",
              inputSchema=_schema(workbook=_book(), reference=_path("An independent mapping .xlsx."),
                                  optional=("allow_d_zr", "resolve_short"), **_policy()),
              annotations=_hints(read_only=True)),
         Tool(name="guard_report", title="Read a page of Guard report rows",
-             description="Read report.json with optional filters. Return G cells, parts, values and review reasons. "
+             description="Page filtered rows and unfiltered batch errors in parallel. Follow next_offset even when "
+                         "results is empty. Check report_status, issue_count, review_count and batch_errors for "
+                         "the whole report. Only total and results are filtered. Inspect G cells and reasons. "
                          "Stored reports never authorize changes.",
              inputSchema=_schema(report=_path("Existing report.json."),
                                  view=dict(type="string", enum=["issues", "review", "held", "changes", "all"],
                                            default="issues", description="Select a subset of fields."),
-                                 offset=dict(type="integer", minimum=0, maximum=50000, default=0,
-                                             description="Zero-based offset within the selected subset."),
+                                 offset=dict(type="integer", minimum=0, maximum=2**31 - 1, default=0,
+                                             description="Zero-based offset in both rows and batch errors."),
                                  limit=dict(type="integer", minimum=1, maximum=50, default=20,
-                                            description="Rows per page, up to 50."),
+                                            description="Maximum entries per list per page, up to 50."),
                                  where=dict(type="object", additionalProperties=False, minProperties=1,
                                             description="Exact screen, part and field. contains finds literal text "
                                                         "inside the key, old/new/actual value or note.",
@@ -206,8 +209,9 @@ def definitions(write=False, *, portable=False) -> list[Tool]:
         Tool(
             name="guard_demo",
             title="Generate a synthetic Excel tutorial",
-            description="Create five workbooks including an inventory and a two-column address map, plus reports. "
-                        "Includes a deliberate D220/D221 overlap and an invalid FX X8. No PRX required.",
+            description="Create an offline Excel tutorial and reports. Open start_here for the D220/D221 "
+                        "overlap, invalid FX X8 and a G5 caption checked against two- and five-column maps. "
+                        "Distinguish unsupported, wrong, omitted and matching edits. No PRX required.",
             inputSchema=_schema(folder=_folder(), zh=_zh(), optional=("zh",)),
             annotations=_hints(),
         ),

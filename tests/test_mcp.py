@@ -97,6 +97,10 @@ class Protocol(unittest.TestCase):
         self.assertEqual([s["error"]["code"] for s in responses[:2]], [-32700, -32600])
         self.assertEqual(len(responses[4]["result"]["tools"]), 13)
         self.assertEqual(responses[5]["result"]["structuredContent"]["changes"], 6)
+        demo = responses[5]["result"]["structuredContent"]
+        self.assertEqual(demo["start_here"], "review/index.html")
+        self.assertEqual(demo["html"], "review/blocked/report.html")
+        self.assertTrue((self.root / demo["start_here"]).is_file())
         self.assertTrue(responses[6]["result"]["isError"])
         self.assertEqual(responses[6]["result"]["structuredContent"]["blocked"], 3)
         self.assertTrue((self.root / "retry" / "report.html").exists())

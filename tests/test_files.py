@@ -104,9 +104,13 @@ class Sheets(unittest.TestCase):
 
     def test_html_escape_and_error_path(self):
         report = plan([replace(ROW, new="<script>evil()</script>")], excluded=["<a>"])
+        report["rows"][0].update(reference_status="wrong", reference_target="<img src=x>",
+                                 issues=["test"])
         for status in ("preview", "failed"):
             raw = html_report(dict(report, status=status, errors=["<b>"]))
             self.assertNotIn("<script>", raw)
+            self.assertNotIn("<img", raw)
+            self.assertIn("&lt;img src=x&gt;", raw)
             self.assertIn("&lt;script&gt;", raw)
             self.assertIn("default-src 'none'", raw)
             self.assertIn("&lt;a&gt;", raw)
@@ -114,6 +118,12 @@ class Sheets(unittest.TestCase):
     def test_demo_and_readback_difference(self):
         folder = self.root / "offline"
         result = demo(folder)
+        self.assertEqual(result["start_here"], "index.en.html")
+        self.assertTrue((folder / result["start_here"]).is_file())
+        original = (folder / "field-map.xlsx").read_bytes()
+        with self.assertRaises(FileExistsError):
+            demo(folder)
+        self.assertEqual(original, (folder / "field-map.xlsx").read_bytes())
         self.assertEqual([result[t] for t in ("changes", "blocked", "mismatches")], [6, 3, 0])
         expected = folder / "changes.xlsx"
         with self.assertRaises(FileExistsError):

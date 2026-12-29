@@ -43,13 +43,17 @@ Use `[device]address` by default. The Mitsubishi word-bit suffix is one hexadeci
 
 A plain workbook may have only `Changes` for spreadsheet-only planning. A source-bound operation requires the `Source` sheet with `project_sha256` and the exact source fingerprint. Use the exact eight headers in English or Chinese. No formulas, merged cells, empty intervening rows, hidden rows or columns, external links, macros or additional objects. At most 50,000 records, 2,048 characters per text value, 16 MiB compressed and 48 MiB expanded. Close filtered views and save as plain XLSX before import.
 
-## v0.2.0 batch inputs
+## Batch inputs
 
 See [batch editing](batch.md) for supported point lists, geometry, switch constants, scope and examples. Files used as external maps have one visible sheet. They are matched against a complete Changes inventory. The separate Parts workbook uses the same G-only convention with part type in D and original part index in E. Re-export from the exact copy being changed.
 
 `resolve_short` expands bare G addresses using the device in F. `allow_d_zr` permits only D/ZR whole-word moves on MIT_QETH or MIT_SLMP with the same node and 16- or 32-bit width. Both default to false. Input order, policy, source and any independent reference are rechecked for a project write.
 
 `review_count` counts distinct flagged fields. `needs_review` signals possible split references, command/feedback order changes, estimated label clipping or a changed arithmetic direction. Review warnings indicate a need for verification. They cannot prove process correctness. For a known-good external list pass `reference` to both preview and apply. Only covered fields are checked. `held_count` counts withdrawn proposals, while `held_owners` includes the affected retained owners too. Review the original draft report before a second preview.
+
+With an independent reference, `proposed_changes` counts valid changes after normalization, including changes blocked by overlaps. It equals `covered_changes` plus `uncovered_changes`. Covered changes split into `matched_changes` and `wrong_changes`. A required change left at its old value counts separately as `omitted_changes`. Inventory counts include retained rows. A matching target may still conflict with another field.
+
+Row `reference_status` is `matched`, `wrong`, `omitted`, `uncovered`, `kept` or `invalid`. Wrong and omitted values block. Uncovered changes raise a `missing_reference` review. Without a reference, the summary sets `reference_checked=false` and no independent target comparison is made. Older reports can lack these fields.
 
 ## Review results
 

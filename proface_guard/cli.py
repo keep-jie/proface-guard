@@ -163,12 +163,14 @@ def main(argv=None):
                            acknowledge_review=args.acknowledge_review, **policy)
         else:
             raise ValueError("Unknown operation")
-        concise = summary(result)
+        # report_page is already bounded. A second summary would drop errors after ten.
+        concise = dict(result, errors_count=result["batch_errors"]) if cmd == "report" else summary(result)
         if hasattr(args, "folder"):
             from pathlib import Path
             folder = Path(args.folder)
             concise["folder"] = str(folder)
             if cmd == "demo":
+                concise["start_here"] = str(folder / result["start_here"])
                 concise.update(inventory=str(folder / "inventory.xlsx"), mapping=str(folder / "address-map.xlsx"),
                                html=str(folder / "blocked" / "report.html"),
                                report=str(folder / "blocked" / "report.json"))

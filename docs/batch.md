@@ -32,7 +32,42 @@
 .\guard.cmd preview by-rule\draft.xlsx proof --reference trial\address-map.xlsx
 ~~~
 
-预期 3 处修改。参考点表只覆盖 2 个地址。第 5 行文字需单独确认。`guard_demo` 也会返回 `inventory`、`mapping` 和 `example_rules`。
+预期 3 处修改。参考点表只覆盖 2 个地址，G5 的文字会提示 `missing_reference`。另 4 项保留无需补依据。此时拦截为 0，仍有 1 项待核。`guard_demo` 也会返回 `inventory`、`mapping` 和 `example_rules`。
+
+<a id="trial"></a>
+
+### 用 G5 复现四种结果 · Reproduce four outcomes for G5
+
+打开 `trial/index.html` 或 `trial/index.en.html`。只看样例时，直接打开解压目录中的相应文件。两列点表只能核对地址，五列明细还指定 G5 应当由 OK 改为 Ready。表格相符只表示本次核对的字段一致。
+
+After `guard_demo`, open the returned `start_here` guide. Compare the same draft against both references. The address list has no caption requirement. The field list explicitly requires Ready. The supplied HTML files are static. To check an edited copy, rerun `guard_preview` with the reference and a fresh output folder.
+
+| 草案 / Draft | 独立点表 / Reference | G5 | 报告 / Report | 拦截 / Blocked | 待核 / Review |
+| --- | --- | --- | --- | ---: | ---: |
+| `label-wrong.xlsx` | `address-map.xlsx` | 故障 | `uncovered/report.html` 缺依据 | 0 | 1 |
+| `label-wrong.xlsx` | `field-map.xlsx` | 故障 | `wrong/report.html` 错改 | 1 | 0 |
+| `label-blank.xlsx` | `field-map.xlsx` | 留空，保留 OK | `omitted/report.html` 漏改 | 1 | 0 |
+| `label-ready.xlsx` | `field-map.xlsx` | Ready | `matched/report.html` 相符 | 0 | 0 |
+
+~~~sh
+python -I guard.py preview trial/label-wrong.xlsx address-check --reference trial/address-map.xlsx
+python -I guard.py report address-check/report.json --view issues
+python -I guard.py consistency-check trial/label-wrong.xlsx trial/field-map.xlsx
+python -I guard.py consistency-check trial/label-blank.xlsx trial/field-map.xlsx
+python -I guard.py consistency-check trial/label-ready.xlsx trial/field-map.xlsx
+~~~
+
+第 3、4 条命令分别触发错改、漏改拦截，按设计返回退出码 1。Commands 3 and 4 intentionally return exit code 1. The other three return 0. All examples use synthetic workbooks.
+
+练习包已提供 `field-map.xlsx`。也可按下表创建单工作表的 `reference.xlsx`。新旧地址保存为文本。请勿从拟改结果反推核对依据。
+
+| 画面 | 部件 | 字段 | 旧值 | 新值 |
+| --- | --- | --- | --- | --- |
+| B1 | DD_0000 | word_address | D100 | D220 |
+| B1 | SL_0001 | word_address | D110 | D230 |
+| B1 | SL_0002 | label_1 | OK | Ready |
+
+运行 `.\guard.cmd consistency-check by-rule\draft.xlsx reference.xlsx`。预期符合目标 3 项，缺依据、错改、漏改均为 0。在草案副本中将 G5 改成“故障”会拦截 1 项错改，将 G5 清空会拦截 1 项漏改。只用两列地址表时，即使文字恰好为 Ready，也应单独确认。
 
 ## 2　选一条适合现场点表的路径
 
@@ -72,6 +107,8 @@
 需要独立点表约束时，在 `preview` 和 `apply` 两步都加 `--reference reference.xlsx`，并使用相同的 `--resolve-short` 和 `--allow-d-zr` 选项（如适用）。独立表的值若与保留策略冲突，报告会指出差异。请先核对保留决定与参考依据。
 
 `issues` 含拦截及待核项。`review` 只含待核项。检查同一旧地址被拆分、命令与反馈顺序变化、加减基准分离、长标签等提示。相对顺序和文字宽度是估算，不能识别所有错配或真实字体效果。只有人工确认后才用 `--acknowledge-review` 或 `acknowledge_review=true`。这不会放行拦截项。使用 `--approve` 的方法见[工程操作](../README.md#用自己的-gp-pro-ex-工程)。
+
+逐页检查时，同时看整批状态 `report_status`、批次错误数 `batch_errors` 和行数 `total`。筛选只影响行。每页分别返回 `errors` 和 `results`，两者共用 `offset` 和 `limit`。即使行列表为空，也要按 `next_offset` 翻到末页。例如 12 条批次错误用 `--limit 10` 先取 10 条，再加 `--offset 10` 取余下 2 条。完整消息见本地 JSON。
 
 ## 4　批量修改已有部件
 

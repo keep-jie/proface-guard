@@ -338,3 +338,111 @@ class Drafts(TestCase):
         for bad in ({}, {"field": ""}, {"other": "yes"}, {"contains": 4}):
             with self.assertRaises(ValueError):
                 invoke("guard_report", {**opts, "where": bad}, self.root)
+
+
+class ReferenceChecks(TestCase):
+    def setUp(self):
+        folder = TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.root = workspace(folder.name)
+        self.pairs = literal_map(self.root/"pairs.xlsx", ("old", "new"), ("D100", "D220"), ("D110", "D230"))
+        self.slots = literal_map(self.root/"slots.xlsx", ("screen", "part", "field", "old", "new"),
+                                 ("B1", "DD", "word_address", "D100", "D220"),
+                                 ("B1", "SW", "word_address", "D110", "D230"),
+                                 ("B1", "SL", "label_1", "OK", "Ready"))
+
+    def test_four_drafts_with_no_partial_and_full_reference(self):
+        # Outcomes at G2, G3 and G5. The other four slots should always be retained.
+        cases = [
+            ("offset", 140, "", ("wrong", "wrong", "kept"), ("wrong", "wrong", "omitted")),
+            ("mixed", 120, "故障", ("matched", "matched", "uncovered"), ("matched", "matched", "wrong")),
+            ("omitted", 120, "", ("matched", "matched", "kept"), ("matched", "matched", "omitted")),
+            ("fixed", 120, "Ready", ("matched", "matched", "uncovered"), ("matched", "matched", "matched")),
+        ]
+        for name, offset, caption, pairs, slots in cases:
+            book = self.root/(name + ".xlsx")
+            rows = [replace(row("DD", "D100", width=32), new=f"[P]D{100 + offset}"),
+                    replace(row("SW", "D110"), new=f"[P]D{110 + offset}"),
+                    row("SL", "X1F", "lamp_bit_address", 1), Row("B1", "SL", "label_1", "", 0, "OK", caption),
+                    row("A", "M3", "bit_address", 1), row("B", "D80"), row("C", "D90")]
+            write_book(book, rows)
+            for mode, reference, expected in (("none", None, ()), ("pairs", self.pairs, pairs),
+                                               ("slots", self.slots, slots)):
+                with self.subTest(draft=name, reference=mode):
+                    r = preview(book, self.root/(name + "-" + mode), reference=reference)
+                    self.assertFalse(r["native_verified"])
+                    self.assertEqual(r["blocked"], expected.count("wrong") + expected.count("omitted"))
+                    self.assertEqual(r["review_count"], expected.count("uncovered"))
+                    self.assertEqual(r["needs_review"], "uncovered" in expected)
+                    self.assertEqual([i["new"] for i in r["rows"]], [x.new for x in rows])
+                    if reference is None:
+                        self.assertNotIn("reference", r)
+                        self.assertFalse(any("reference_status" in i for i in r["rows"]))
+                        self.assertEqual(r["changes"], 2 + bool(caption))
+                        continue
+                    self.assertEqual([i["reference_status"] for i in r["rows"]],
+                                     [*expected[:2], "kept", expected[2], "kept", "kept", "kept"])
+                    ref = r["reference"]
+                    self.assertEqual(ref["proposed_changes"], 2 + bool(caption))
+                    self.assertEqual(ref["covered_changes"], expected.count("matched") + expected.count("wrong"))
+                    for status in ("matched", "wrong", "omitted", "uncovered"):
+                        self.assertEqual(ref[status + "_changes"], expected.count(status))
+                    label = r["rows"][3]
+                    if expected[2] == "uncovered":
+                        self.assertEqual(label["review"][0]["code"], "missing_reference")
+                        self.assertEqual(label["review"][0]["cells"], ["G5"])
+                        self.assertNotIn("reference_target", label)
+                    if expected[2] in ("wrong", "omitted"):
+                        self.assertIn("reference mismatch", label["issues"][0])
+                        self.assertIn(expected[2], label["issues"][0])
+                        self.assertEqual(label["reference_target"], "Ready")
+
+    def test_overlap_and_wrong_target_both_survive_on_one_blocked_row(self):
+        book = self.root/"overlap.xlsx"
+        write_book(book, [replace(row("DD", "D100", width=32), new="[P]D220"),
+                          replace(row("SW", "D110"), new="[P]D221")])
+        r = consistency_check(book, self.pairs)
+        self.assertEqual((r["blocked"], r["reference"]["proposed_changes"]), (2, 2))
+        self.assertEqual([i["reference_status"] for i in r["rows"]], ["matched", "wrong"])
+        self.assertEqual(r["reference"]["wrong_changes"], 1)
+        self.assertEqual(r["rows"][1]["related"], ["G2"])
+        self.assertIn("overlap", r["rows"][1]["issues"][0])
+        self.assertIn("reference mismatch", r["rows"][1]["issues"][1])
+
+    def test_invalid_address_keeps_its_original_error(self):
+        book = self.root/"invalid.xlsx"
+        write_book(book, [replace(row("DD", "D100"), new="[P]DXYZ"), row("SW", "D110"),
+                          replace(row("A", "D90"), new="[OTHER]D91")])
+        r = consistency_check(book, self.pairs)
+        self.assertEqual((r["blocked"], r["review_count"]), (3, 0))
+        self.assertEqual([i["reference_status"] for i in r["rows"]], ["invalid", "omitted", "invalid"])
+        self.assertEqual(r["reference"]["proposed_changes"], 0)
+        self.assertIn("unsupported device", r["rows"][0]["issues"][0])
+        self.assertIn("node change", r["rows"][2]["issues"][0])
+
+    def test_spreadsheet_match_preserves_multiple_review_reasons_once_per_row(self):
+        rows = [replace(row("A", "D10"), new="[P]D20"), row("B", "D10")]
+        planned, observed = self.root/"plan.xlsx", self.root/"observed.xlsx"
+        write_book(planned, rows)
+        write_book(observed, fixture_readback(rows))
+        ref = literal_map(self.root/"retain.xlsx", ("screen", "part", "field", "old", "new"),
+                          ("B1", "B", "word_address", "D10", None))
+        r = verify(planned, observed, self.root/"comparison", reference=ref)
+        self.assertEqual((r["status"], r["native_verified"], r["needs_review"]), ("verified", False, True))
+        self.assertEqual((r["review_count"], r["reference"]["uncovered_changes"]), (2, 1))
+        self.assertCountEqual([w["code"] for w in r["rows"][0]["review"]],
+                              ["missing_reference", "split_reference"])
+        self.assertEqual([w["code"] for w in r["rows"][1]["review"]], ["split_reference"])
+
+    def test_no_op_aliases_blank_targets_and_explicit_retention(self):
+        book = self.root/"aliases.xlsx"
+        write_book(book, [replace(row("A", "D10"), new="[p]D0010"), replace(row("B", "D20"), new="D020"),
+                          replace(row("C", "D30"), new="[p]D00040"), row("D", "D50"),
+                          replace(row("E", "D60"), new="[P]D61"), replace(row("F", "D70"), new="[p]D070")])
+        ref = literal_map(self.root/"keep.xlsx", ("old", "new"), ("D20", None), ("D30", "D40"),
+                          ("D50", "[p]D0050"), ("D60", None), ("D70", "D71"))
+        r = consistency_check(book, ref, resolve_short=True)
+        self.assertEqual([i["reference_status"] for i in r["rows"]],
+                         ["kept", "kept", "matched", "kept", "wrong", "omitted"])
+        self.assertEqual((r["reference"]["proposed_changes"], r["reference"]["covered_changes"]), (2, 2))
+        self.assertEqual((r["review_count"], r["blocked"]), (0, 2))

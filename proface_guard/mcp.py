@@ -26,7 +26,8 @@ def instructions(write, portable):
     return ("Offline Pro-face GP-Pro EX and PLC address review. " + mode +
             " Start with guard_doctor. Use only relative paths inside the private workspace. "
             "Use guard_import_map for ordinary point tables and guard_bulk_plan for offsets and names. "
-            "Check issue_rows, needs_review and batch_errors. Page local evidence with guard_report. "
+            "Check issue_rows, needs_review and batch_errors. Review changes outside the reference. "
+            "Follow guard_report next_offset until null even if results is empty. "
             "Reports and workbooks require new outputs. A spreadsheet match cannot verify a PRX. "
             "No connection to a PLC or panel.")
 
@@ -144,6 +145,7 @@ def invoke(name, args, root, write=False, *, portable=False):
         if result.get("native_verified"):
             result["verified_project"] = folder + "verified.prx"
         if name == "guard_demo":
+            result["start_here"] = folder + result["start_here"]
             result["html"] = folder + "blocked/report.html"
             result["report"] = folder + "blocked/report.json"
             result["inventory"] = folder + "inventory.xlsx"

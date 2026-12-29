@@ -2,19 +2,24 @@
 
 [![CI](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-087D72)](LICENSE)
-[简体中文](README.md) · [Download v0.2.0](https://github.com/keep-jie/proface-guard/releases/tag/v0.2.0) · [Tool catalog](tools.json) · [47-second walkthrough · v0.1.0](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
+[简体中文](README.md) · [Download v0.2.1](https://github.com/keep-jie/proface-guard/releases/tag/v0.2.1) · [Tool catalog](tools.json) · [47-second walkthrough · v0.1.0](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
 
 **Catch PLC address conflicts before editing a GP-Pro EX project.** Review Excel changes to HMI addresses and labels with a CLI, a local Model Context Protocol (MCP) server or a Codex Skill. Spreadsheet review works without GP-Pro EX. A compatible Windows installation can also create a new PRX copy and reopen it to check each decoded field. No PLC or panel connection.
 
-**v0.2.0**　[Import a point list or draft a batch](docs/batch.md). Check split references, keep conflicting fields, compare against an independent map, or edit supported switch steps, stock colors and positions in a separate pass.
+**v0.2.1**　Review flags remain visible even when no rows are blocked. If a reference covers two addresses but leaves a caption unconfirmed, the report points to the caption cell. Use an independent field list to distinguish wrong targets from omissions and page through batch errors.
+
+[Import a point list or draft a batch](docs/batch.md). Check split references, keep conflicting fields, compare against an independent map, or edit supported switch steps, stock colors and positions in a separate pass.
 
 **Why would D220 collide with D221?** A 32-bit counter moved from D100 to D220 occupies both words. If another 16-bit preset moves to D221, Guard flags both fields and blocks the batch. The third flagged row below uses X8, an invalid octal FX input.
 
 | Goal | Start here | Requirements |
 | --- | --- | --- |
-| Inspect the results | [Download the sample workbooks and reports](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-samples-v0.2.0.zip), extract and open `blocked/report.html` | Browser |
+| 10-minute trial without installation | [Download the sample workbooks and reports](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/proface-guard-samples-v0.2.1.zip), extract the entire ZIP and open `index.en.html` | Browser |
 | Try ten tools with an assistant | [Install the portable MCPB](docs/portable.md) | A Python-capable MCPB client and Python 3.11+ |
-| Use Codex or work with PRX files | [Download the full ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-v0.2.0.zip) and follow [setup](docs/setup.md) | Python 3.11+, plus GP-Pro EX 4.09.450 for PRX |
+| Use Codex or work with PRX files | [Download the full ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/proface-guard-v0.2.1.zip) and follow [setup](docs/setup.md) | Python 3.11+, plus GP-Pro EX 4.09.450 for PRX |
+| Install offline | [Download the offline ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/proface-guard-v0.2.1-offline.zip), extract it and run `install-offline.cmd` | Windows with Python 3.11+ already installed. Includes three Python dependencies |
+
+**Start with the lamp caption in G5.** Compare the same edit against two sources. An address list cannot confirm the caption. A field list can identify a wrong or missing caption. [Reproduce the four outcomes](docs/batch.md#trial) · [Share the first confusing step](https://github.com/keep-jie/proface-guard/issues/new?template=trial.md). Use synthetic data only.
 
 ![Sample review showing two fields sharing a word and an invalid FX input](docs/demo.png)
 
@@ -32,7 +37,7 @@ The same `X10` means decimal **16** for SLMP and **8** for FX. The third command
 
 ## MCP Tools
 
-With Codex CLI installed, run `.\install.cmd --codex` on Windows. For existing installations see [upgrade steps](docs/setup.md#upgrading-to-v020). Restart your client and try the prompt below. See [manual stdio configuration](docs/setup.md#codex) for other clients.
+With Codex CLI installed, run `.\install.cmd --codex` on Windows. For existing installations see [upgrade steps](docs/setup.md#upgrading-to-v021). Restart your client and try the prompt below. See [manual stdio configuration](docs/setup.md#codex) for other clients.
 
 > Use $proface-guard to check the installation and create a tutorial in a new folder called trial. Explain why D221 and X8 were blocked and identify which cells to edit. Use synthetic data only.
 
@@ -42,7 +47,7 @@ With Codex CLI installed, run `.\install.cmd --codex` on Windows. For existing i
 | --- | --- | --- |
 | `guard_doctor` | Report version, mode and native support | Status only |
 | `guard_address` | Decode Mitsubishi or Modbus addresses with an explicit driver and width | Returns radix and address details |
-| `guard_demo` | Generate synthetic conflicts and corrected edits | New workbooks and reports |
+| `guard_demo` | Generate synthetic conflicts and four G5 caption checks | Open the returned `start_here` guide and local reports |
 | `guard_preview` | Check inventory, old values, radix, retained fields and overlaps | New HTML and JSON reports |
 | `guard_verify` | Compare two spreadsheets | New reports, always `native_verified=false` |
 | `guard_blueprint` | Preview GP-4601T controls and layout | New JSON preview |
@@ -59,7 +64,7 @@ With Codex CLI installed, run `.\install.cmd --codex` on Windows. For existing i
 
 [Portable mode](docs/tools-portable.json) offers the first **10** tools without PRX access. [Default mode](tools.json) offers **13** including PRX export, component inspection and project-backed previews. [All 16 tools](docs/tools-with-write.json) require `serve --allow-write`. Each mode can create files. Use relative paths in a private workspace and fresh outputs. A digest detects changed plans. Obtain human approval separately.
 
-CI compares each catalog to a real stdio session. See the [MCP examples](docs/mcp.md), [extension manifest](manifest.json) and [portable package metadata](server.json). Check the [release hashes](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/SHA256SUMS.txt) and your client's data-sharing settings before use.
+CI compares each catalog to a real stdio session. See the [MCP examples](docs/mcp.md), [extension manifest](manifest.json) and [portable package metadata](server.json). Check the [release hashes](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/SHA256SUMS.txt) and your client's data-sharing settings before use.
 
 ## Try it with synthetic data
 

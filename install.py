@@ -19,14 +19,16 @@ def run(*args, **opts):
 
 
 SKILL_FILES = (Path("SKILL.md"), Path("agents/openai.yaml"))
-PREVIOUS_SKILL = (
-    "60e410039d20b3ac0413796adb502c3f22469f1e6c527cf2cac0a3dbda0ec96b",
-    "bf36597df8aca9b6f4ebe4f2d11c996824ab893cd306ab1297c7cdfed6b643c6",
-)
+PREVIOUS_SKILLS = {
+    ("60e410039d20b3ac0413796adb502c3f22469f1e6c527cf2cac0a3dbda0ec96b",
+     "bf36597df8aca9b6f4ebe4f2d11c996824ab893cd306ab1297c7cdfed6b643c6"): "v0.1.2",
+    ("2e5482de88abc945c4ff8a3e1c66f1dfc7332db79e2f05a928527f0c094b3eb4",
+     "d4f44aa39fd087e260b1188c8eb5688d5282eebd270f363070f907b88039a092"): "v0.2.0",
+}
 
 
 def install_skill(home, skill, upgrade=False):
-    """Upgrade only the unmodified v0.1.2 files. Keep the backup outside discovery."""
+    """Upgrade only known, unmodified releases. Keep the backup outside discovery."""
     dest = home / "skills" / "proface-guard"
     files = SKILL_FILES
     if dest.is_symlink() or dest.resolve() != home.resolve() / "skills" / "proface-guard":
@@ -45,10 +47,11 @@ def install_skill(home, skill, upgrade=False):
     if original == updated:
         return
     hashes = tuple(hashlib.sha256(b.replace(b"\r\n", b"\n")).hexdigest() for b in original)
-    if not upgrade or hashes != PREVIOUS_SKILL:
+    previous = PREVIOUS_SKILLS.get(hashes)
+    if not upgrade or not previous:
         raise RuntimeError("Existing proface-guard Skill differs. Kept unchanged. "
-                           "Use --codex --upgrade-skill for unmodified v0.1.2 Skills only.")
-    backup = Path(tempfile.mkdtemp(prefix="proface-guard-v0.1.2-", dir=home))
+                           "Use --codex --upgrade-skill for unmodified v0.1.2 or v0.2.0 Skills only.")
+    backup = Path(tempfile.mkdtemp(prefix=f"proface-guard-{previous}-", dir=home))
     (backup / "agents").mkdir()
     for f, raw in zip(files, original):
         (backup / f).write_bytes(raw)
@@ -109,7 +112,7 @@ def main():
     parser.add_argument("--wheelhouse", type=Path, help="install offline from an existing wheel directory")
     parser.add_argument("--no-native", action="store_true", help="spreadsheet-only installation")
     parser.add_argument("--codex", action="store_true", help="also register the Skill and restricted MCP")
-    parser.add_argument("--upgrade-skill", action="store_true", help="back up and replace an unmodified v0.1.2 Skill")
+    parser.add_argument("--upgrade-skill", action="store_true", help="back up and replace a stock v0.1.2 or v0.2.0 Skill")
     args = parser.parse_args()
     if args.upgrade_skill and not args.codex:
         parser.error("--upgrade-skill requires --codex")

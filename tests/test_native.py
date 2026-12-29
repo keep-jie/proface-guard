@@ -6,7 +6,7 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from proface_guard.address import parse, PROFILES
 from proface_guard.compose import compose
@@ -80,6 +80,33 @@ class Native(unittest.TestCase):
         self.assertTrue(all(r["verified"] for r in result["rows"]))
         self.assertEqual(result["native_check"]["warning_count"], 0)
         self.assertEqual(result["native_check"]["error_count"], 0)
+
+    def test_reference_coverage_requires_review_before_native_copy(self):
+        changes = {"B1/SL_0001/word_address": "[PLC1]D212", "B1/SL_0001/label_0": "Add five"}
+        rows = [replace(r, new=changes.get(r.key, "")) for r in self.rows]
+        book, reference = self.root / "partial.xlsx", self.root / "pairs.xlsx"
+        write_book(book, rows, self.source)
+        pairs = Workbook()
+        pairs.active.append(["old", "new"])
+        pairs.active.append(["[PLC1]D110", "[PLC1]D212"])
+        pairs.save(reference)
+        pairs.close()
+        report = preview(book, self.root / "partial-review", self.project, reference=reference)
+        self.assertEqual((report["status"], report["changes"], report["review_count"]), ("preview", 2, 1))
+        self.assertEqual(report["reference"]["uncovered_changes"], 1)
+        flagged, = [r for r in report["rows"] if r.get("review")]
+        self.assertEqual(flagged["key"], "B1/SL_0001/label_0")
+        self.assertEqual(flagged["review"][0]["code"], "missing_reference")
+        dest = self.root / "partial-verified"
+        with self.assertRaisesRegex(ValueError, "acknowledge_review"):
+            apply(self.project, book, dest, report["approval"], reference=reference)
+        with self.assertRaisesRegex(ValueError, "stale"):
+            apply(self.project, book, dest, report["approval"], acknowledge_review=True)
+        self.assertFalse(dest.exists())
+        result = apply(self.project, book, dest, report["approval"], reference=reference, acknowledge_review=True)
+        self.assertTrue(result["review_acknowledged"] and result["native_verified"])
+        self.assertEqual((result["verification_kind"], result["mismatches"]), ("native_readback", 0))
+        self.assertEqual(sha(self.project), self.source)
 
     def test_stale_and_omitted(self):
         dest = self.root / "forbidden"

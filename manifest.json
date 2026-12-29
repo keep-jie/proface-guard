@@ -2,7 +2,7 @@
   "manifest_version": "0.3",
   "name": "proface-guard-portable",
   "display_name": "Proface Guard · Offline PLC and Excel review",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Plan offline Pro-face GP-Pro EX batch changes from Excel point lists.",
   "long_description": "Import address pairs and axis maps, draft offsets and captions, detect split references, decode Mitsubishi and Modbus addresses, flag overlapping words and compare Guard workbooks. Generate a synthetic tutorial or preview a GP-4601T blueprint. Requires Python 3.11+ and a private local folder. Creates new files in that folder. No PRX access, vendor software, network service or PLC connection.",
   "author": {
@@ -14,7 +14,7 @@
     "url": "https://github.com/keep-jie/proface-guard.git"
   },
   "homepage": "https://github.com/keep-jie/proface-guard",
-  "documentation": "https://github.com/keep-jie/proface-guard/blob/v0.2.0/docs/portable.md",
+  "documentation": "https://github.com/keep-jie/proface-guard/blob/v0.2.1/docs/portable.md",
   "support": "https://github.com/keep-jie/proface-guard/issues",
   "license": "MIT",
   "keywords": [
@@ -77,7 +77,7 @@
     },
     {
       "name": "guard_demo",
-      "description": "Create five workbooks including an inventory and a two-column address map, plus reports. Includes a deliberate D220/D221 overlap and an invalid FX X8. No PRX required."
+      "description": "Create an offline Excel tutorial and reports. Open start_here for the D220/D221 overlap, invalid FX X8 and a G5 caption checked against two- and five-column maps. Distinguish unsupported, wrong, omitted and matching edits. No PRX required."
     },
     {
       "name": "guard_preview",
@@ -101,11 +101,11 @@
     },
     {
       "name": "guard_consistency_check",
-      "description": "Read two workbooks. Flag split references, arithmetic bases and possible command/feedback reversals. Only supplied reference roles are checked. No files are created."
+      "description": "Read two workbooks. Flag split references, arithmetic bases and possible command/feedback reversals. Distinguish wrong, omitted and uncovered changes. No files are created."
     },
     {
       "name": "guard_report",
-      "description": "Read report.json with optional filters. Return G cells, parts, values and review reasons. Stored reports never authorize changes."
+      "description": "Page filtered rows and unfiltered batch errors in parallel. Follow next_offset even when results is empty. Check report_status, issue_count, review_count and batch_errors for the whole report. Only total and results are filtered. Inspect G cells and reasons. Stored reports never authorize changes."
     }
   ],
   "tools_generated": false

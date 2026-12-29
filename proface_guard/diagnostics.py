@@ -96,7 +96,9 @@ def brief(row):
             dict(code=str(w.get("code", ""))[:60], message=str(w.get("message", ""))[:220],
                  cells=[str(c)[:16] for c in w.get("cells", [])[:12]])
             for w in row["review"][:3]]
-    for k in ("actual", "held", "evidence", "reference_target", "normalized", "state"):
+    if row.get("radix") in (8, 10, 16) and row.get("width") in (1, 16, 32):
+        result.update(driver=str(row.get("driver", ""))[:80], width=row["width"], radix=row["radix"])
+    for k in ("actual", "held", "evidence", "reference_target", "reference_status", "normalized", "state"):
         if k in row:
             result[k] = str(row[k])[:180]
     return result
@@ -108,3 +110,12 @@ def select_rows(report, view="issues"):
                 (view == "changes" and r["state"] == "edit") or
                 (view == "held" and r.get("held")) or (view == "review" and r.get("review"))):
             yield r
+
+
+def finding_counts(report):
+    """Count the full issues view, not a display page or the number of messages."""
+    flagged = sum(1 for _ in select_rows(report))
+    reviews = sum(1 for _ in select_rows(report, "review"))
+    errors = len(report.get("errors", []))
+    return dict(issue_count=flagged + errors, review_count=reviews,
+                needs_review=bool(reviews), batch_errors=errors)

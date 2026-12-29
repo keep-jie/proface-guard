@@ -3,17 +3,17 @@
   "name": "io.github.keep-jie/proface-guard",
   "title": "Proface Guard Portable",
   "description": "Draft PLC address and label changes, import Excel maps and flag HMI conflicts offline.",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "repository": {
     "url": "https://github.com/keep-jie/proface-guard",
     "source": "github"
   },
-  "websiteUrl": "https://github.com/keep-jie/proface-guard/blob/v0.2.0/docs/portable.md",
+  "websiteUrl": "https://github.com/keep-jie/proface-guard/blob/v0.2.1/docs/portable.md",
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-portable-v0.2.0.mcpb",
-      "fileSha256": "ef03b7fdb8882c26df3bc624b3cce47703492a29ef09f5e0c18d6104a0df1ec9",
+      "identifier": "https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/proface-guard-portable-v0.2.1.mcpb",
+      "fileSha256": "54b7a2ee8c2ed55c5198f5da7ad82482ef6b324e6e3a0e7be1e7582d9a4b5971",
       "transport": {
         "type": "stdio"
       }

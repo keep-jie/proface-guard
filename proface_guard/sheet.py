@@ -207,21 +207,29 @@ def read_book(path):
     return book.rows, book.source
 
 
-def write_example_map(path, chinese=False):
-    """A two-column address list, intentionally separate from an exported inventory."""
+def write_example_map(path, chinese=False, *, detailed=False):
+    """Independent, literal targets. Never copy expected values out of a draft."""
     book = Workbook()
     book.properties.creator = "Proface Guard"
     sheet = book.active
     sheet.title = "Mapping"
     sheet.freeze_panes = "A2"
-    sheet.append(["原地址", "新地址"] if chinese else ["old", "new"])
-    sheet.append(["D100", "D220"])
-    sheet.append(["D110", "D230"])
-    for i, color in enumerate(("15324B", "087D72"), 1):
-        sheet.column_dimensions[get_column_letter(i)].width = 28
+    if detailed:
+        sheet.append(["画面", "部件", "字段", "旧值", "新值"] if chinese else
+                     ["screen", "part", "field", "old", "new"])
+        sheet.append(["B1", "DD_0000", "word_address", "[PLC1]D100", "[PLC1]D220"])
+        sheet.append(["B1", "SL_0001", "word_address", "[PLC1]D110", "[PLC1]D230"])
+        sheet.append(["B1", "SL_0002", "label_1", "OK", "Ready"])
+    else:
+        sheet.append(["原地址", "新地址"] if chinese else ["old", "new"])
+        sheet.append(["D100", "D220"])
+        sheet.append(["D110", "D230"])
+    for i in range(1, sheet.max_column + 1):
+        color = "087D72" if i == sheet.max_column else "15324B"
+        sheet.column_dimensions[get_column_letter(i)].width = 21 if detailed else 28
         sheet.cell(1, i).font = Font(bold=True, color="FFFFFF")
         sheet.cell(1, i).fill = PatternFill("solid", fgColor=color)
-        for n in (2, 3):
+        for n in range(2, sheet.max_row + 1):
             sheet.cell(n, i).number_format = "@"
     stream = BytesIO()
     book.save(stream)

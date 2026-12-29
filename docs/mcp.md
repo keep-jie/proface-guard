@@ -51,7 +51,7 @@ Send one JSON object per line. Wait for the initialization reply before sending 
 | --- | --- |
 | 1–3 | `serverInfo.version`, catalog for the chosen mode, `mode` and `native_ready` |
 | 4 | `radix=8`, `decimal=8`, `normalized=[PLC1]X010` |
-| 5 | `changes=6`, `blocked=3` in the intentionally broken sample, `mismatches=0` in the comparison |
+| 5 | Open `start_here` for the [G5 exercise](batch.md#trial). Expect `changes=6`, `blocked=3` in the intentionally broken sample and `mismatches=0` in the comparison |
 | 6 | `isError=true`, `status=blocked`, `blocked=3`. Inspect `trial-check/report.html`. |
 | 7 | `verification_kind=spreadsheet_comparison`, `mismatches=0` and `native_verified=false` |
 
@@ -67,10 +67,14 @@ Read `result.structuredContent` or parse the identical JSON in `result.content[0
 | --- | --- | --- |
 | `guard_import_map` | `{"workbook":"trial/inventory.xlsx","mapping":"trial/address-map.xlsx","folder":"via-map"}` | 2 address edits |
 | `guard_bulk_plan` | `{"workbook":"trial/inventory.xlsx","folder":"via-rules","rules":{"node":"PLC1","offsets":{"D":120},"replacements":{"OK":"Ready"}}}` | 2 addresses and 1 caption |
-| `guard_consistency_check` | `{"workbook":"via-rules/draft.xlsx","reference":"trial/address-map.xlsx"}` | 2 fields covered. The caption is outside the reference. |
+| `guard_consistency_check` | `{"workbook":"via-rules/draft.xlsx","reference":"trial/address-map.xlsx"}` | 2 addresses covered. G5 has `missing_reference` and `needs_review=true`. |
 | `guard_report` | `{"report":"via-map/report.json","view":"changes","limit":1}` | G2 and `next_offset=1` |
 
 `guard_parts` exports a separate Parts workbook. Use `guard_part_edit` with that workbook or an explicit `edits` array. Only `guard_part_apply` writes those properties. A prior approval for addresses cannot authorize a property change. For `needs_review=true`, inspect related rows before setting `acknowledge_review=true`. Blocking errors cannot be acknowledged away.
+
+`issue_count` 统计整份报告中有错误或待核原因的行数，再加整批错误数。同一行只计一次。`issue_rows` 最多展示 8 行。即使 `blocked=0` 或 `mismatches=0`，仍须检查 `needs_review`。只读旧报告不会重新核验工程。
+
+`guard_report` pages row `results` and batch `errors` in parallel. Keep the same view, filters and limit. Use each `next_offset` until null, even if one list is empty. Only `total` and `results` are filtered. Across the whole report, `issue_count` counts each row with errors or review reasons once, plus `batch_errors`. Review rows can remain even with zero mismatches. The short summary shows up to eight `issue_rows`. Inspect `review_count`, `needs_review` and `report_status` even if no rows match. `recorded_kind` describes the saved file only. Messages are shortened for display. Use the local JSON for full text. Parsed addresses include `driver`, `width` and `radix`.
 
 ## 工程操作 / Native review
 

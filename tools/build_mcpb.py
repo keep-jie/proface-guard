@@ -15,7 +15,7 @@ from tools.sync_catalog import catalogs, REPO
 
 NAME = f"proface-guard-portable-v{__version__}.mcpb"
 MODULES = ("__init__", "address", "bulk", "catalog", "compose", "diagnostics", "files", "mapping",
-           "mcp", "plan", "report", "sheet", "workflow")
+           "mcp", "plan", "report", "sheet", "tutorial", "workflow")
 FILES = ("portable.py", "manifest.json", "LICENSE", "NOTICE.md", "SECURITY.md", "requirements.txt",
          "docs/tools-portable.json", "docs/portable.md", "examples/starter.json")
 WHEELS = {"defusedxml", "et_xmlfile", "openpyxl"}

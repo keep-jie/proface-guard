@@ -15,5 +15,5 @@ Keep credentials, real projects, full configuration files, logs and local paths 
 - 最小复现步骤和一条脱敏错误 / Minimal steps and one redacted error
 - 用虚构数据能否复现 / Does the synthetic tutorial reproduce it?
 
-便携版有 6 项，完整安装默认有 7 项。请保持现有权限设置。
+请按所用版本的发布说明核对工具清单。v0.2.1 便携版有 10 项，完整安装默认有 13 项，显式启用工程写入时有 16 项。请保持现有权限设置。
 [Compare the three catalogs](https://github.com/keep-jie/proface-guard/blob/main/docs/mcp.md) without enabling additional permissions.

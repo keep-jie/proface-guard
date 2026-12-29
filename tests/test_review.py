@@ -8,7 +8,7 @@ import tempfile
 import unittest
 from zipfile import ZipFile
 
-from openpyxl import load_workbook
+from openpyxl import Workbook, load_workbook
 
 from proface_guard.cli import main
 from proface_guard.files import sha
@@ -17,7 +17,7 @@ from proface_guard.native import inventory
 from proface_guard.plan import Row, audit, fixture_readback, plan
 from proface_guard.report import html_report
 from proface_guard.sheet import PRINT_REL, PRINT_TYPE, read_book, write_book
-from proface_guard.workflow import demo, preview, verify
+from proface_guard.workflow import demo, preview, report_page, summary, verify
 from tests.test_guard import simulated
 
 A = Row("B1", "A", "word_address", "MIT_SLMP", 16, "[PLC1]D100", "[PLC1]D300")
@@ -50,6 +50,122 @@ class SpreadsheetReview(unittest.TestCase):
         request = dict(jsonrpc="2.0", id=2, method="tools/call",
                        params=dict(name="guard_" + name, arguments=args))
         return self.server.request(request)["result"]
+
+    def test_batch_error_pages_are_independent_of_row_filters(self):
+        folder = self.root / "failed"
+        ref = self.root / "unknown.xlsx"
+        book = Workbook()
+        book.active.append(["old", "new"])
+        for i in range(12):
+            book.active.append([f"D{700+i}", f"D{800+i}"])
+        book.save(ref)
+        book.close()
+        full = preview(self.book, folder, reference=ref)
+        self.assertEqual((full["status"], full["blocked"], full["batch_errors"]), ("blocked", 0, 12))
+        path = "failed/report.json"
+        args = dict(report=path, view="issues", where={"screen": "B99"}, limit=10)
+        first = self.call("report", **args)["structuredContent"]
+        self.assertEqual((first["report_status"], first["total"], first["batch_errors"]), ("blocked", 0, 12))
+        # The batch also has one uncovered edit outside the filtered screen.
+        self.assertEqual((first["issue_count"], first["review_count"], first["needs_review"]), (13, 1, True))
+        self.assertEqual((first["results"], first["next_offset"]), ([], 10))
+        last = self.call("report", **args, offset=10)["structuredContent"]
+        self.assertEqual(last["errors"], full["errors"][10:])
+        self.assertEqual(first["errors"] + last["errors"], full["errors"])
+        self.assertIsNone(last["next_offset"])
+        with redirect_stdout(StringIO()) as out:
+            self.assertEqual(main(["report", str(self.root / path), "--limit", "12"]), 0)
+        page = json.loads(out.getvalue())
+        self.assertEqual(page["errors_count"], 12)
+        self.assertEqual(page["errors"], full["errors"])
+        self.assertIn("Batch errors · 12", (folder / "report.html").read_text(encoding="utf8"))
+
+    def test_rows_and_batch_errors_page_without_repeating_either(self):
+        folder = self.root / "pages"
+        report = preview(self.book, folder)
+        path = folder / "report.json"
+        for count in (0, 1, 10, 11, 12):
+            errors = [str(i) for i in range(count)]
+            report.update(errors=errors, status="blocked" if count else "preview")
+            path.write_text(json.dumps(report), encoding="utf8")
+            for limit in (1, 10, 50):
+                with self.subTest(count=count, limit=limit):
+                    got, cells, offset = [], [], 0
+                    while offset is not None:
+                        page = report_page(path, view="all", offset=offset, limit=limit)
+                        got.extend(page["errors"])
+                        cells.extend(item["cell"] for item in page["results"])
+                        self.assertIn(page["next_offset"], (None, offset + limit))
+                        offset = page["next_offset"]
+                    self.assertEqual((got, cells), (errors, ["G2", "G3"]))
+
+    def test_address_evidence_and_reference_status_in_report(self):
+        demo(self.root / "trial")
+        folder = self.root / "checked"
+        report = preview(self.root / "trial/changes.xlsx", folder,
+                         reference=self.root / "trial/address-map.xlsx")
+        self.assertTrue(report["needs_review"])
+        for view in ("all", "changes"):
+            rows = self.call("report", report="checked/report.json", view=view)["structuredContent"]["results"]
+            self.assertEqual(rows[0]["reference_status"], "matched")
+            for name in ("driver", "width", "radix"):
+                self.assertEqual(rows[0][name], report["rows"][0][name])
+            self.assertEqual((rows[0]["driver"], rows[0]["width"], rows[0]["radix"]), ("MIT_SLMP", 32, 10))
+            self.assertEqual(rows[3]["reference_status"], "uncovered")
+            self.assertNotIn("radix", rows[3])
+        html = (folder / "report.html").read_text(encoding="utf8")
+        self.assertIn("缺依据 4", html)
+        self.assertIn('href="#G5"', html)
+        self.assertIn("未做独立核对", (self.root / "trial/preview/report.html").read_text(encoding="utf8"))
+
+    def test_uncovered_change_counts_as_one_issue_in_every_view(self):
+        demo(self.root / "trial")
+        args = dict(workbook="trial/changes.xlsx", folder="checked", reference="trial/address-map.xlsx")
+        concise = self.call("preview", **args)["structuredContent"]
+        self.assertEqual((concise["blocked"], len(concise["issue_rows"])), (0, 4))
+        self.assertEqual(concise["issue_count"], 4)
+        file = self.root / "checked/report.json"
+        doc = json.loads(file.read_bytes())
+        self.assertEqual(doc["issue_count"], 4)
+        self.assertIn('人工核对 · Review', file.with_suffix(".html").read_text(encoding="utf8"))
+        page = self.call("report", report="checked/report.json", where={"screen": "B99"})["structuredContent"]
+        self.assertEqual((page["total"], page["results"], page["next_offset"]), (0, [], None))
+        self.assertEqual((page["issue_count"], page["review_count"], page["needs_review"]), (4, 4, True))
+        self.assertEqual(page["recorded_kind"], "spreadsheet_preview")
+        self.assertNotIn("approval", page)
+        with redirect_stdout(StringIO()) as stream:
+            rc = main(["preview", str(self.root / args["workbook"]), str(self.root / "cli"),
+                       "--reference", str(self.root / args["reference"])])
+        self.assertEqual(rc, 0)
+        self.assertEqual(json.loads(stream.getvalue())["issue_count"], 4)
+
+    def test_findings_deduplicate_reviews_and_preserve_mismatches(self):
+        rows = [A, replace(A, part="B", new="")]
+        report = plan(rows)
+        self.assertEqual(report["review_count"], 2)
+        observed = fixture_readback(rows)
+        for matches in (True, False):
+            if not matches:
+                observed[0] = replace(observed[0], old="[PLC1]D310")
+            checked = audit(report, observed)
+            checked["rows"][0]["review"] *= 2
+            concise = summary(checked)
+            self.assertEqual((concise["mismatches"], concise["issue_count"]), (int(not matches), 2))
+            self.assertEqual(len(concise["issue_rows"]), 2)
+
+    def test_issue_count_is_not_limited_by_summary_or_untrusted_totals(self):
+        report = plan([replace(A, part=str(i), new="bad") for i in range(12)])
+        report.update(errors=["batch error"], issue_count=0, review_count=999, needs_review=True,
+                      verification_kind="unknown from disk", native_verified=True)
+        concise = summary(report)
+        self.assertEqual((len(concise["issue_rows"]), concise["issue_count"]), (8, 13))
+        path = self.root / "report.json"
+        path.write_text(json.dumps(report), encoding="utf8")
+        page = report_page(path, limit=2)
+        self.assertEqual((page["total"], page["issue_count"], page["review_count"]), (12, 13, 0))
+        self.assertFalse(page["needs_review"])
+        self.assertEqual(page["recorded_kind"], "unknown")
+        self.assertNotIn("native_verified", page)
 
     def test_cli_json_preserves_unicode_in_redirected_reports(self):
         for encoding in ("cp1252", "gbk", "utf-8"):

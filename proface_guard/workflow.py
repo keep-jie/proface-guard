@@ -4,7 +4,7 @@ from pathlib import Path
 
 from .address import require
 from .files import json_bytes, output
-from .diagnostics import brief, select_rows
+from .diagnostics import brief, finding_counts, select_rows
 from .mapping import check_reference
 from .plan import Row, audit, fixture_readback, plan
 from .report import save_reports
@@ -62,6 +62,7 @@ def verify(workbook, observed, folder, **policy):
 
 def demo(folder, chinese=False):
     """No proprietary files, network or HMI installation required."""
+    from .tutorial import CASES, write_guide
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=False)
     rows = [
@@ -83,8 +84,15 @@ def demo(folder, chinese=False):
     broken[1] = replace(broken[1], new="[PLC1]D221")
     broken[4] = replace(broken[4], new="[PLC2]X8")
     write_example_map(folder / "address-map.xlsx", chinese)
+    write_example_map(folder / "field-map.xlsx", chinese, detailed=True)
     samples = {"inventory": [replace(r, new="") for r in rows], "changes": rows,
                "conflicts": broken, "sample-readback": fixture_readback(rows)}
+    # Identical address edits, only G5 differs. The independent map is authored separately.
+    for name, caption in (("label-wrong", "故障"), ("label-blank", ""), ("label-ready", "Ready")):
+        table = list(samples["inventory"])
+        table[:2] = rows[:2]
+        table[3] = replace(table[3], new=caption)
+        samples[name] = table
     for name, table in samples.items():
         write_book(folder / (name + ".xlsx"), table, chinese=chinese)
     planned = preview(folder / "changes.xlsx", folder / "preview")
@@ -92,12 +100,16 @@ def demo(folder, chinese=False):
     matched = verify(folder / "changes.xlsx", folder / "sample-readback.xlsx", folder / "comparison")
     require((planned["changes"], rejected["blocked"], matched["mismatches"]) == (6, 3, 0),
             "Demo self-check failed")
+    cases = {name: preview(folder / draft, folder / name, reference=folder / reference)
+             for name, draft, reference in CASES}
+    write_guide(folder, cases)
     return dict(status="demo", scope="synthetic tables only", changes=planned["changes"],
                 blocked=rejected["blocked"], mismatches=matched["mismatches"],
+                start_here="index.html" if chinese else "index.en.html",
                 example_issues=[brief(r) for r in select_rows(rejected)],
                 example_rules={"node": "PLC1", "offsets": {"D": 120}, "replacements": {"OK": "Ready"}},
-                next_step="Repair G3 to [PLC1]D230 and G6 to [PLC2]X10 in a copy. Or try guard_import_map "
-                          "on inventory.xlsx with address-map.xlsx, then review draft.xlsx.")
+                next_step="Open start_here. Compare G5 with address-map.xlsx and field-map.xlsx. "
+                          "Repair G3 to [PLC1]D230 and G6 to [PLC2]X10 in a copy of conflicts.xlsx.")
 
 
 def summary(result):
@@ -107,11 +119,13 @@ def summary(result):
                 "rules", "map_omissions", "properties", "layout_warnings"}}
     if "rows" in result:
         from itertools import islice
+        if result.get("kind") != "properties":
+            concise["reference_checked"] = "reference" in result
         concise["fields"] = len(result["rows"])
         concise["issue_rows"] = [brief(r) for r in islice(select_rows(result), 8)]
         concise["held_rows"] = [brief(r) for r in islice(select_rows(result, "held"), 8)]
         concise["examples"] = [brief(r) for r in islice(select_rows(result, "changes"), 3)]
-        concise["issue_count"] = result.get("mismatches", result["blocked"] + len(result.get("errors", [])))
+        concise.update(finding_counts(result))
         concise["affected_parts"] = len({(r["screen"], r["part"]) for r in result["rows"]
                                          if r["state"] == "edit"})
         concise["text_resizes"] = sum("new_width" in row for row in result["rows"])
@@ -145,8 +159,8 @@ def report_page(report, view="issues", offset=0, limit=20, where=None):
     require(source.name == "report.json" and source.stat().st_size <= 128 * 1024**2,
             "Choose a Guard report.json up to 128 MiB")
     require(view in {"all", "issues", "review", "changes", "held"}, "Unknown view")
-    require(type(offset) is int and 0 <= offset <= 50000 and type(limit) is int and 1 <= limit <= 50,
-            "Use offset 0..50000 and limit 1..50")
+    require(type(offset) is int and 0 <= offset <= 2**31 - 1 and type(limit) is int and 1 <= limit <= 50,
+            "Use a non-negative 32-bit offset and limit 1..50")
     if where is not None:
         require(type(where) is dict and where and set(where) <= {"screen", "part", "field", "contains"}
                 and all(type(v) is str and v.strip() and len(v) <= 160 for v in where.values()),
@@ -173,10 +187,18 @@ def report_page(report, view="issues", offset=0, limit=20, where=None):
                 and all(isinstance(w, dict) and isinstance(w.get("cells", []), list)
                         for w in row.get("review", [])), "Invalid report row")
     rows = [row for row in select_rows(doc, view) if matches(row)]
-    end = min(offset + limit, len(rows))
+    # Filters select rows only. A batch can fail even with no matching rows.
+    # Page both lists in parallel, so a single cursor exhausts both exactly once.
+    errors = doc.get("errors", [])
+    end = offset + limit
+    # Describe the stored evidence without treating it as fresh verification.
+    kind = doc.get("verification_kind")
+    if kind not in ("spreadsheet_preview", "spreadsheet_comparison", "spreadsheet_draft",
+                    "native_preview", "native_readback"):
+        kind = "unknown"
     return dict(report_status=doc["status"], view=view, where=where or {}, total=len(rows), offset=offset,
-                next_offset=end if end < len(rows) else None,
-                batch_errors=len(doc.get("errors", [])), errors=[str(x)[:240] for x in doc.get("errors", [])[:10]],
+                next_offset=end if end < max(len(rows), len(errors)) else None,
+                recorded_kind=kind, **finding_counts(doc), errors=[str(x)[:240] for x in errors[offset:end]],
                 results=[brief(r) for r in rows[offset:end]])
 
 

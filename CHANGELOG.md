@@ -1,5 +1,16 @@
 # Changelog / 版本记录
 
+## v0.2.1 · 2026-12-29
+
+- 新增中英文离线练习和可选反馈模板。打开 `guard_demo` 的 `start_here`，用同一格灯文字对比缺依据、错改、漏改和相符。
+- 修正只有人工待核项时摘要问题数显示为零的情况。网页、命令行和 MCP 按行去重后加上批次错误，筛选不改变全局计数。
+- 按实际拟改统计依据。参考未覆盖的修改进入待核，明确的错改、漏改仍拦截。保留地址冲突和目标不符两项原因。
+- 报告逐页返回批次错误与筛选行，补全地址的驱动、位宽、进制。请使用新版 Skill 并重新预览。
+- 可选的 Skill 升级支持未改动的 v0.1.2 和 v0.2.0，保留自定义文件。
+- Open `start_here` for an offline bilingual trial. The summary and HTML now include review rows in `issue_count`, counting a row once even when several reasons apply. Report filters preserve the full counts.
+- Review uncovered changes against an independent reference. Wrong and omitted targets block. Overlaps retain both reasons. Read both lists until `next_offset` is null. Recreate previews before writing a copy.
+- The optional Skill upgrade recognizes stock v0.1.2 and v0.2.0 installations. Custom files are preserved.
+
 ## v0.2.0 · 2026-12-24
 
 - 从空白导出模板生成批量草案，支持区域偏移、中文文字规则、精确保留名单、两列地址表、十列轴表和五列字段表。重叠时可选择保留各方并复查连锁占用。

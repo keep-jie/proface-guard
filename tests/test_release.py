@@ -1,13 +1,26 @@
 import hashlib
+from html.parser import HTMLParser
 from io import BytesIO
 import json
+from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 from pathlib import Path
 from unittest import TestCase
 
 from tools.check_release import ASSETS, inspect
+from proface_guard import __version__
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+class TutorialLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.targets = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.targets.append(dict(attrs)["href"])
 
 
 class ReleaseChecks(TestCase):
@@ -38,8 +51,10 @@ class ReleaseChecks(TestCase):
         with ZipFile(BytesIO(make_samples())) as archive:
             self.assertIsNone(archive.testzip())
             expected = {"START-HERE.txt", "changes.xlsx", "conflicts.xlsx", "sample-readback.xlsx",
-                        "inventory.xlsx", "address-map.xlsx"}
-            expected.update(f"{name}/report.{ext}" for name in ("blocked", "preview", "comparison")
+                        "inventory.xlsx", "address-map.xlsx", "field-map.xlsx", "label-wrong.xlsx",
+                        "label-blank.xlsx", "label-ready.xlsx", "index.html", "index.en.html", "feedback.txt"}
+            reports = ("blocked", "preview", "comparison", "uncovered", "wrong", "omitted", "matched")
+            expected.update(f"{name}/report.{ext}" for name in reports
                             for ext in ("json", "html"))
             self.assertCountEqual(archive.namelist(), expected)
             for name in archive.namelist():
@@ -61,3 +76,45 @@ class ReleaseChecks(TestCase):
             self.assertEqual(json.loads(archive.read("blocked/report.json"))["blocked"], 3)
             self.assertEqual(json.loads(archive.read("preview/report.json"))["changes"], 6)
             self.assertEqual(json.loads(archive.read("comparison/report.json"))["mismatches"], 0)
+            for guide in ("index.html", "index.en.html"):
+                html = archive.read(guide).decode()
+                self.assertIn(__version__, html)
+                self.assertIn("default-src 'none'", html)
+                parser = TutorialLinks()
+                parser.feed(html)
+                for href in parser.targets:
+                    file, _, anchor = href.partition("#")
+                    self.assertIn(file, expected)
+                    if anchor:
+                        self.assertIn(f'id="{anchor}"', archive.read(file).decode())
+                self.assertTrue({f"{r}/report.html" for r in reports} <=
+                                {s.split("#")[0] for s in parser.targets})
+            self.assertIn("template=trial.md", archive.read("feedback.txt").decode())
+            self.assertTrue((ROOT / ".github/ISSUE_TEMPLATE/trial.md").is_file())
+            self.assertIn("目标 / Target <code>Ready</code>", archive.read("wrong/report.html").decode())
+            self.assertIn("留空保留", archive.read("omitted/report.html").decode())
+            self.assertIn("缺依据 / Uncovered", archive.read("uncovered/report.html").decode())
+
+    def test_sample_drafts_reproduce_all_four_g5_outcomes(self):
+        from proface_guard.workflow import consistency_check
+        from tools.sample_pack import make_samples
+        with TemporaryDirectory() as temp, ZipFile(BytesIO(make_samples())) as archive:
+            folder = Path(temp)
+            for name in ("label-wrong", "label-blank", "label-ready", "address-map", "field-map"):
+                (folder / f"{name}.xlsx").write_bytes(archive.read(f"{name}.xlsx"))
+            for status, draft, table, flags in (
+                ("uncovered", "wrong", "address", (0, 1, 1)),
+                ("wrong", "wrong", "field", (1, 0, 1)),
+                ("omitted", "blank", "field", (1, 0, 1)),
+                ("matched", "ready", "field", (0, 0, 0)),
+            ):
+                with self.subTest(status=status):
+                    doc = json.loads(archive.read(f"{status}/report.json"))
+                    fresh = consistency_check(folder / f"label-{draft}.xlsx", folder / f"{table}-map.xlsx")
+                    self.assertEqual(fresh["rows"], doc["rows"])
+                    self.assertEqual(fresh["reference"], doc["reference"])
+                    self.assertEqual((doc["blocked"], doc["review_count"], doc["issue_count"]), flags)
+                    self.assertEqual([r["reference_status"] for r in doc["rows"]],
+                                     ["matched", "matched", "kept", status, "kept", "kept", "kept"])
+                    self.assertFalse(fresh["native_verified"])
+                    self.assertNotIn("approval", fresh)

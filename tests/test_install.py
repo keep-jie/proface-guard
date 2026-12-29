@@ -24,7 +24,7 @@ class Upgrade(TestCase):
         install.install_skill(self.home, self.package)
         self.original = self.read(self.dest)
         hashes = tuple(hashlib.sha256(b.replace(b"\r\n", b"\n")).hexdigest() for b in self.original)
-        target = patch.object(install, "PREVIOUS_SKILL", hashes)
+        target = patch.dict(install.PREVIOUS_SKILLS, {hashes: "v0.1.2"})
         target.start()
         self.addCleanup(target.stop)
         for f in install.SKILL_FILES:
@@ -54,6 +54,14 @@ class Upgrade(TestCase):
         with self.assertRaisesRegex(RuntimeError, "Incomplete"):
             install.install_skill(self.home, self.package, upgrade=True)
         self.assertFalse(list(self.home.glob("proface-guard-v0.1.2-*")))
+
+    def test_backup_names_the_actual_previous_version(self):
+        hashes = tuple(hashlib.sha256(b.replace(b"\r\n", b"\n")).hexdigest() for b in self.original)
+        with patch.dict(install.PREVIOUS_SKILLS, {hashes: "v0.2.0"}):
+            install.install_skill(self.home, self.package, upgrade=True)
+        backup, = self.home.glob("proface-guard-v0.2.0-*")
+        self.assertEqual(self.read(backup), self.original)
+        self.assertEqual(self.read(self.dest), self.read(self.package))
 
     def test_rollback_on_second_file_failure(self):
         replace_one = os.replace

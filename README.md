@@ -2,19 +2,24 @@
 
 [![CI](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml/badge.svg)](https://github.com/keep-jie/proface-guard/actions/workflows/ci.yml)
 [![MIT](https://img.shields.io/badge/license-MIT-087D72)](LICENSE)
-[English](README.en.md) · [下载 v0.2.0](https://github.com/keep-jie/proface-guard/releases/tag/v0.2.0) · [工具清单](tools.json) · [47 秒流程演示 · v0.1.0](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
+[English](README.en.md) · [下载 v0.2.1](https://github.com/keep-jie/proface-guard/releases/tag/v0.2.1) · [工具清单](tools.json) · [47 秒流程演示 · v0.1.0](https://github.com/keep-jie/proface-guard/releases/download/v0.1.0/proface-guard-demo-v0.1.0.mp4)
 
 **将 Excel 点表匹配到 GP-Pro EX 工程，批量改地址、中文标签和部件属性。** 支持命令行、本地 MCP（Model Context Protocol）和 Codex Skill。点表检查无需安装 GP-Pro EX。兼容的 Windows 环境还可以生成 PRX 副本，重开后逐项核对。全程离线处理，不连接 PLC 或触摸屏。
 
-**v0.2.0**　可按旧址和新址、工位轴表或指定部件导入，检查漏改和命令反馈错配。碰到重叠，可选择保留冲突各方。已支持单独批改简单字开关步长、标准图形颜色和位置。[看批改示例与支持范围](docs/batch.md)
+**v0.2.1**　零拦截时也能看到待核项。若 3 项修改中只有 2 个地址有依据，报告会标出缺少依据的文字单元格。换用独立明细，还能区分错改与漏改。整批错误可分页查看。
+
+可按旧址和新址、工位轴表或指定部件导入，检查漏改和命令反馈错配。碰到重叠，可选择保留冲突各方。已支持单独批改简单字开关步长、标准图形颜色和位置。[看批改示例与支持范围](docs/batch.md)
 
 **为什么 D220 和 D221 也会冲突？** 一个 32 位计数值从 D100 改到 D220，会同时占用 D220 和 D221。如果另一个 16 位参数也改到 D221，Guard 会标出两行，阻止这批修改。下图的第三处错误来自 FX 的八进制输入 X8。
 
 | 你想做什么 | 从这里开始 | 需要什么 |
 | --- | --- | --- |
-| 直接看效果 | [下载虚构点表和三份示例报告](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-samples-v0.2.0.zip)，解压后打开 `blocked/report.html` | 浏览器 |
+| 10 分钟试用，无需安装 | [下载虚构点表和示例报告](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/proface-guard-samples-v0.2.1.zip)，完整解压后打开 `index.html` | 浏览器 |
 | 让助手检查点表 | [安装便携 MCPB](docs/portable.md)，试用 10 个工具 | 支持 Python 扩展的 MCPB 客户端和 Python 3.11+ |
-| 用 Codex 或处理 PRX | [下载完整 ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-v0.2.0.zip)，查看[安装说明](docs/setup.md) | Python 3.11+，PRX 另需 GP-Pro EX 4.09.450 |
+| 用 Codex 或处理 PRX | [下载完整 ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/proface-guard-v0.2.1.zip)，查看[安装说明](docs/setup.md) | Python 3.11+，PRX 另需 GP-Pro EX 4.09.450 |
+| 在离线电脑安装 | [下载离线 ZIP](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/proface-guard-v0.2.1-offline.zip)，完整解压后运行 `install-offline.cmd` | Windows，预装 Python 3.11+。包内附三项 Python 依赖 |
+
+**试完地址冲突，再看 G5 的灯文字。** 同一份草案，用两列地址表核对时缺少文字依据，换成五列明细就能发现错改和漏改。[复现四种结果](docs/batch.md#trial) · [反馈第一处卡住的步骤](https://github.com/keep-jie/proface-guard/issues/new?template=trial.md)。公开反馈只用虚构例子。
 
 ![离线检查报告示例，双字重叠的两个字段和 FX 的 X8 一起被拦截](docs/demo.png)
 
@@ -32,7 +37,7 @@ python -I guard.py tools
 
 ## MCP Tools
 
-已有 Codex CLI 时，在 Windows 首次安装运行 `.\install.cmd --codex`，旧版先看[升级指南](docs/setup.md#upgrading-to-v020)。重启客户端后可以直接试下面这句话。其他客户端见[本地 stdio 配置](docs/setup.md#codex)。
+已有 Codex CLI 时，在 Windows 首次安装运行 `.\install.cmd --codex`，旧版先看[升级指南](docs/setup.md#upgrading-to-v021)。重启客户端后可以直接试下面这句话。其他客户端见[本地 stdio 配置](docs/setup.md#codex)。
 
 > 请用 $proface-guard 检查环境，在新目录 trial 生成中文示例。解释 D221 和 X8 为什么被拦截，告诉我哪几格需要改。只使用模拟数据。
 
@@ -42,7 +47,7 @@ python -I guard.py tools
 | --- | --- | --- |
 | `guard_doctor` | 查看版本、运行模式和原生支持 | 仅返回状态 |
 | `guard_address` | 按驱动和位宽解析三菱或 Modbus 地址 | 仅返回进制、规范地址等结果 |
-| `guard_demo` | 生成含冲突和修正结果的虚构点表 | 新 Excel 文件和报告目录 |
+| `guard_demo` | 生成虚构点表，比较冲突和 G5 灯文字的四种核对结果 | 打开返回的 `start_here`，查看本地练习和报告 |
 | `guard_preview` | 检查删行、旧值、进制、保留项和地址重叠 | 新 HTML 和 JSON 报告 |
 | `guard_verify` | 对比计划表与对照表 | 新报告，表格相符时 `native_verified` 仍为 `false` |
 | `guard_blueprint` | 预览 GP-4601T 蓝图中的部件和布局 | 新 JSON 预览文件 |
@@ -59,7 +64,7 @@ python -I guard.py tools
 
 [便携版 10 项](docs/tools-portable.json)只含前十项，不读取 PRX。[默认版 13 项](tools.json)增加工程导出、部件属性清单和预检，支持带原工程预览。[完整 16 项](docs/tools-with-write.json)需在服务端添加 `--allow-write`。各模式都能创建本地文件。路径相对于私有工作目录，输出须用新名称。预览摘要用于核对计划，写入前还需人工确认。
 
-CI 会核对公开清单和真实 stdio 返回。可查阅[工具参数与调用示例](docs/mcp.md)、[扩展清单](manifest.json)和[便携包元数据](server.json)。使用前请核对[发布文件哈希](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/SHA256SUMS.txt)和客户端的数据发送设置。
+CI 会核对公开清单和真实 stdio 返回。可查阅[工具参数与调用示例](docs/mcp.md)、[扩展清单](manifest.json)和[便携包元数据](server.json)。使用前请核对[发布文件哈希](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/SHA256SUMS.txt)和客户端的数据发送设置。
 
 ## 生成自己的第一份检查报告
 

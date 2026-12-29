@@ -2,7 +2,7 @@
 
 [中文首页](../README.md) · [English](../README.en.md) · [Reference](reference.md)
 
-使用前可[下载虚构示例](https://github.com/keep-jie/proface-guard/releases/download/v0.2.0/proface-guard-samples-v0.2.0.zip)，解压后打开 `blocked/report.html`。要在助手里试用点表功能，可用[便携扩展](portable.md)。下面是完整安装步骤。
+使用前可[下载虚构示例](https://github.com/keep-jie/proface-guard/releases/download/v0.2.1/proface-guard-samples-v0.2.1.zip)，完整解压后打开 `index.html`，英文入口是 `index.en.html`。只读报告无需安装。要在助手里试用点表功能，可用[便携扩展](portable.md)。下面是完整安装步骤。
 
 For a client that supports Python MCPB packages, the [portable edition](portable.md) needs no package installation. The following steps use the full checkout.
 
@@ -35,7 +35,9 @@ python -m pip download --only-binary=:all: --require-hashes -r requirements.txt 
 
 Set `GPPROEX_DIR` to a trusted local install directory for a non-default installation. The [fingerprints](../native/4.09.450.json) are compatibility checks on selected files, not authentication of the installation. Treat all vendor files and project inputs as trusted local dependencies. Do not run the service on an untrusted share or expose it to a network.
 
-## Upgrading to v0.2.0
+<a id="upgrading-to-v020"></a>
+
+## Upgrading to v0.2.1
 
 保留旧版本和私有工作区的备份。将源码更新到原安装路径，保留原有 `workspace`、`.venv` 和 MCP 注册。旧版 Changes 表可重新预览。规则和点表导入要求有完整清单且 G 列空白。部件属性请用新版重新导出。v0.1.x 的预览摘要不能授权新版写入。
 
@@ -45,9 +47,9 @@ Set `GPPROEX_DIR` to a trusted local install directory for a non-default install
 codex mcp get proface_guard
 ~~~
 
-仅当现有 Skill 的两个文件与未修改的 v0.1.2 一致，升级选项才会先在 Codex 主目录下备份两份文件，再更新 Skill。保留个人定制和不同路径的注册。若已有自定义配置，先人工核对路径或在新目录只运行 `.\install.cmd` 试用 CLI。重启客户端，用 `guard_doctor` 确认 `version=0.2.0`。默认模式应有 13 项工具，禁止生成 PRX。
+仅当现有 Skill 的两个文件与未修改的 v0.1.2 或 v0.2.0 一致，升级选项才会先在 Codex 主目录下备份两份文件，再更新 Skill。保留个人定制和不同路径的注册。若已有自定义配置，先人工核对路径或在新目录只运行 `.\install.cmd` 试用 CLI。重启客户端，用 `guard_doctor` 确认 `version=0.2.1`。默认模式应有 13 项工具，禁止生成 PRX。
 
-Preserve your private workspace and previous version. Update the package in the same installation path, then run the commands above. The upgrade flag backs up the two unmodified v0.1.2 Skill files outside the discovery directory before updating them. A custom Skill or different MCP command requires manual review. For a side-by-side CLI trial, install in a new folder without `--codex`. Restart your client and verify the server version. Re-preview legacy Changes workbooks, export properties afresh and discard old approval digests.
+Preserve your private workspace and previous version. Update the package in the same installation path, then run the commands above. The upgrade flag backs up the two unmodified Skill files from v0.1.2 or v0.2.0 outside the discovery directory before updating them. A custom Skill or different MCP command requires manual review. For a side-by-side CLI trial, install in a new folder without `--codex`. Restart your client and verify the server version. Re-preview legacy Changes workbooks, export properties afresh and discard old approval digests.
 
 ## Codex
 
@@ -116,4 +118,4 @@ $plan = Get-Content -Raw -Encoding UTF8 .\design\composition-preview.json | Conv
 - `Blocked` — inspect `report.html` and `report.json`. Resolve conflicting destinations or revert the affected rows. A new preview needs a fresh output directory.
 - `Destination exists` — choose a new filename or directory. Hard links are required for atomic publication. Use a private NTFS or other suitable local filesystem.
 - 卸载时，如果已注册 Codex，运行 `codex mcp remove proface_guard`。移除用户目录中的对应 Skill 前先核对名称，另存个人修改。卸载项目文件前备份 `workspace` 下的工程和报告。
-- For upgrades, see [the upgrade steps](#upgrading-to-v020).
+- For upgrades, see [the upgrade steps](#upgrading-to-v021).

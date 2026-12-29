@@ -11,17 +11,26 @@ sys.path.insert(0, str(ROOT))
 from proface_guard import __version__
 from proface_guard.address import require
 from proface_guard.files import json_input, output
+from proface_guard.tutorial import CASES, GUIDES
 from proface_guard.workflow import demo
 
 NAME = f"proface-guard-samples-v{__version__}.zip"
-BOOKS = ("conflicts.xlsx", "changes.xlsx", "sample-readback.xlsx", "inventory.xlsx", "address-map.xlsx")
-REPORTS = ("blocked", "preview", "comparison")
+BOOKS = ("conflicts.xlsx", "changes.xlsx", "sample-readback.xlsx", "inventory.xlsx",
+         "address-map.xlsx", "field-map.xlsx", "label-wrong.xlsx", "label-blank.xlsx", "label-ready.xlsx")
+REPORTS = ("blocked", "preview", "comparison") + tuple(name for name, _, _ in CASES)
 START = f"""Proface Guard v{__version__}  |  Offline tutorial  |  虚构点表示例
 
-解压到新文件夹，先用浏览器打开 blocked/report.html。
+解压到新文件夹，打开 index.html 进行 10 分钟练习。无需安装软件。
+English — Extract first and open index.en.html in a browser. No installation needed.
+
+第一步，打开 blocked/report.html。
 第 2、3 行同时占用 D221，第 6 行的 X8 超出了 FX 八进制范围。
 打开 preview/report.html 看修正后的 6 项修改和 1 项保留。
 comparison/report.html 比较两份表。这里的回读值是模拟的，没有重开 PRX。
+
+第二步，打开 uncovered/report.html。两列地址表没有覆盖 G5 的文字修改。
+第三步，用 field-map.xlsx 核对三份草案的 G5。打开 wrong、omitted 和 matched
+目录中的 report.html，分别查看错改、漏改和相符。可用 feedback.txt 自愿记录试用感受。
 
 如需练习，复制 conflicts.xlsx，在 Changes 页把 G3 改成 [PLC1]D230，
 G6 改成 [PLC2]X10。保留其余行。保存后用 guard_preview 生成新报告。
@@ -37,6 +46,10 @@ Rows 2 and 3 both use D221. Row 6 contains X8, invalid in FX octal.
 Open preview/report.html for the corrected six edits and one retained field.
 comparison/report.html compares two spreadsheets. The observed data is synthetic.
 No GP-Pro EX project has been opened or verified.
+
+Step 2. Open uncovered/report.html. The address list does not cover G5.
+Step 3. Check the three drafts against field-map.xlsx. Compare report.html
+in wrong, omitted and matched. Optional feedback prompts are in feedback.txt.
 
 Try editing a copy of conflicts.xlsx. In Changes, set G3 to [PLC1]D230 and
 G6 to [PLC2]X10. Save and run guard_preview to create a new report.
@@ -57,7 +70,7 @@ def make_samples():
         folder = Path(directory) / "tutorial"
         demo(folder, chinese=True)
         archive.writestr("START-HERE.txt", START.encode("utf-8-sig"))
-        for name in BOOKS:
+        for name in BOOKS + GUIDES:
             archive.writestr(name, (folder / name).read_bytes())
         for sub in REPORTS:
             result = json_input(folder / sub / "report.json")

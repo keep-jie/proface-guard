@@ -20,7 +20,7 @@ FILES = {
     "skills/proface-guard/SKILL.md", "skills/proface-guard/agents/openai.yaml",
     ".github/workflows/ci.yml", ".github/PULL_REQUEST_TEMPLATE.md",
     "CODE_OF_CONDUCT.md", ".github/ISSUE_TEMPLATE/mcp.md", "docs/mcp.md",
-    ".github/ISSUE_TEMPLATE/bug.md", ".github/ISSUE_TEMPLATE/driver.md",
+    ".github/ISSUE_TEMPLATE/bug.md", ".github/ISSUE_TEMPLATE/driver.md", ".github/ISSUE_TEMPLATE/trial.md",
 }
 SOURCE = re.compile(r"(?:(?:proface_guard|tests|tools)/[a-z_0-9]+\.py|"
                     r"native/engine/[A-Za-z0-9]+\.cs|docs/[A-Za-z0-9_.-]+\.md)")
@@ -44,7 +44,8 @@ MANDATORY = FILES | set(ASSETS) | {"proface_guard/__init__.py", "tools/check_rel
                                   "proface_guard/bulk.py", "proface_guard/diagnostics.py",
                                   "proface_guard/mapping.py", "proface_guard/properties.py",
                                   "native/engine/GuardProperties.cs", "docs/batch.md",
-                                  "tests/test_bulk.py", "tests/test_properties.py", "tests/test_install.py"}
+                                  "tests/test_bulk.py", "tests/test_properties.py", "tests/test_install.py",
+                                  "proface_guard/tutorial.py", "tests/test_review.py", "tests/test_release.py"}
 
 
 def git(*args):

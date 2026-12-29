@@ -1,5 +1,5 @@
 """Read ordinary point tables into explicit inventory slots, without editing either input."""
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
 from hashlib import sha256
 from io import BytesIO
@@ -8,7 +8,7 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from .address import DEVICE, NODE, parse, require
-from .diagnostics import refresh
+from .diagnostics import refresh, review
 from .plan import READ_ONLY, TEXT, canonical, unique_rows
 from .sheet import MAX_BYTES, _xlsx
 
@@ -180,8 +180,38 @@ def resolve_map(rows, path, *, allow_d_zr=False):
     return Mapping(targets, evidence, errors, omissions, details)
 
 
+def _reference_status(item, row, result, policy):
+    """Compare a single slot without changing its proposed value or any planner errors."""
+    expected = replace(row, new=result.targets[row.key]) if row.key in result.targets else None
+    if expected is not None:
+        item["evidence"] = result.evidence[row.key]
+        item["reference_target"] = expected.target
+
+    # Overlaps have valid values on both sides. Other planner errors (invalid
+    # address, stale inventory slot, etc.) preclude a reliable comparison.
+    if item["issues"] and not item.get("overlap"):
+        return "invalid"
+    old, proposed = canonical(row, **policy)
+    if expected is None:
+        if old == proposed:
+            return "kept"
+        review([item], "missing_reference",
+               "独立点表未覆盖此修改，请人工核对 / Change not covered by reference. Check manually.")
+        return "uncovered"
+    if proposed == canonical(expected, **policy)[1]:
+        return "kept" if old == proposed else "matched"
+    if old == proposed:
+        reason = "漏改，与独立点表不符 / reference mismatch (omitted change)"
+        status = "omitted"
+    else:
+        reason = "目标值与独立点表不符 / reference mismatch (wrong value)"
+        status = "wrong"
+    item["issues"].append(f"{reason} → {expected.target[:130]}")
+    return status
+
+
 def check_reference(report, rows, reference):
-    """Check only roles present in an independent reference, never fill missing targets."""
+    """Measure changes separately from inventory coverage. Never fill missing targets."""
     if reference is None:
         return
     policy = report["policy"]
@@ -190,12 +220,16 @@ def check_reference(report, rows, reference):
     report["errors"].extend(result.errors)
     if result.omissions:
         report["errors"].append("独立点表存在未识别的轴 / incomplete reference axes")
+    counts = Counter()
     for item, row in zip(report["rows"], rows, strict=True):
-        if row.key not in result.targets:
-            continue
-        item["evidence"] = result.evidence[row.key]
-        expected = replace(row, new=result.targets[row.key])
-        item["reference_target"] = expected.target
-        if not item["issues"] and canonical(row, **policy)[1] != canonical(expected, **policy)[1]:
-            item["issues"].append(f"与独立点表不符 / reference mismatch → {expected.target[:130]}")
+        status = _reference_status(item, row, result, policy)
+        item["reference_status"] = status
+        counts[status] += 1
+    # Count each valid, canonical change once, even when a conflict blocks it.
+    # Omissions have an expected change but no actual proposal.
+    covered = counts["matched"] + counts["wrong"]
+    report["reference"].update(proposed_changes=covered + counts["uncovered"],
+                               covered_changes=covered, uncovered_changes=counts["uncovered"],
+                               matched_changes=counts["matched"], wrong_changes=counts["wrong"],
+                               omitted_changes=counts["omitted"])
     refresh(report)
